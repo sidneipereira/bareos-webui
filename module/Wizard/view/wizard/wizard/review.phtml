@@ -1,0 +1,39 @@
+<?php
+$this->headTitle($this->translate('Review new backup', 'wizard'));
+$b = $this->backup;
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+?>
+<ul class="nav nav-tabs">
+   <li class="active"><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'storage')); ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <?php if (!empty($_SESSION['bareos']['commands']['delete']['permission'])) : ?>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+   <?php endif; ?>
+</ul>
+<br />
+
+<?php if ($this->error) : ?>
+<div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $this->escapeHtml($this->error); ?></div>
+<?php endif; ?>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Review:'); ?> <?php echo $this->escapeHtml($b['name']); ?></h3></div>
+<div class="panel-body">
+   <p><?php echo $t('These resources will be created on the Director. The configuration is validated before it is applied; if there is an error, nothing is changed.'); ?></p>
+   <pre style="max-height:480px;overflow:auto"><?php echo $this->escapeHtml($this->preview); ?></pre>
+   <?php if (!empty($b['run_now'])) : ?>
+   <p><span class="glyphicon glyphicon-play"></span> <?php echo $t('A Full backup will be started right after creation.'); ?></p>
+   <?php endif; ?>
+</div>
+<div class="panel-footer text-right">
+   <form method="post" action="<?php echo $this->url('wizard', array('action' => 'index')); ?>" onsubmit="return submitActionPostForm(this)">
+      <input type="hidden" name="step" value="apply">
+      <input type="hidden" name="payload" value="<?php echo $this->escapeHtmlAttr($this->payload); ?>">
+      <button type="button" class="btn btn-default" onclick="history.back()"><?php echo $t('Back and edit'); ?></button>
+      <button type="submit" class="btn btn-success"><span class="glyphicon glyphicon-ok"></span> <?php echo $t('Create backup'); ?></button>
+   </form>
+</div>
+</div>

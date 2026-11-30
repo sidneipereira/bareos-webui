@@ -1,0 +1,1262 @@
+#!/usr/bin/env php
+<?php
+/**
+ * bareos-webui-confwriter
+ *
+ * Privileged helper of the bareos-webui "Wizard" module.
+ * Called by the webui as:  sudo -n -u bareos /usr/local/sbin/bareos-webui-confwriter
+ *
+ * Reads structured JSON on stdin and:
+ *   mode=preview -> returns the configuration that would be written (writes nothing)
+ *   mode=apply   -> writes the new files into bareos-dir.d, validates them with
+ *                   `bareos-dir -t` and removes everything if validation fails.
+ *
+ * For safety it does NOT accept free-form configuration text, only validated
+ * fields (names, paths, list options). It never overwrites files.
+ * The Director `reload` is done afterwards by the webui itself.
+ *
+ * Errors are returned as an English message plus a format/arguments pair
+ * (error_fmt, error_args, error_label_args) so the webui can translate them.
+ */
+
+const CONF_ROOT = '/etc/bareos';
+const DIR_BIN   = '/usr/sbin/bareos-dir';
+
+const NAME_RE = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$/';
+const HOST_RE = '/^[A-Za-z0-9][A-Za-z0-9.:-]{0,253}$/';
+const TIME_RE = '/^([01]\d|2[0-3]):[0-5]\d$/';
+const RUN_RE  = '/^[A-Za-z0-9 :,\/-]{3,200}$/';
+const TEXT_RE = '/^[^"\\\\;@\x00-\x1f]{0,200}$/u';
+
+class InputError extends Exception
+{
+    public $fmt;
+    public $args;
+    public $labels;
+
+    /** $labels = indexes of $args that are translatable labels. */
+    public function __construct(string $fmt, array $args = array(), array $labels = array())
+    {
+        parent::__construct(vsprintf($fmt, $args));
+        $this->fmt = $fmt;
+        $this->args = $args;
+        $this->labels = $labels;
+    }
+}
+
+function fail(string $fmt, array $args = array(), array $labels = array()): void
+{
+    throw new InputError($fmt, $args, $labels);
+}
+
+function out(array $data, int $code = 0): void
+{
+    echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+    exit($code);
+}
+
+function name_of(array $a, string $key, string $label, bool $required = true): ?string
+{
+    $v = isset($a[$key]) ? trim((string)$a[$key]) : '';
+    if ($v === '') {
+        if ($required) fail('Missing value: %s.', array($label), array(0));
+        return null;
+    }
+    if (!preg_match(NAME_RE, $v)) {
+        fail('Invalid %s: "%s". Use letters, digits, dot, hyphen or underscore, without spaces.', array($label, $v), array(0));
+    }
+    return $v;
+}
+
+function text_of(array $a, string $key, string $label): ?string
+{
+    $v = isset($a[$key]) ? trim((string)$a[$key]) : '';
+    if ($v === '') return null;
+    if (!preg_match(TEXT_RE, $v)) fail('%s contains characters that are not allowed (quotes, ; @ or \\).', array($label), array(0));
+    return $v;
+}
+
+function choice(array $a, string $key, array $allowed, string $default): string
+{
+    $v = isset($a[$key]) && $a[$key] !== '' ? (string)$a[$key] : $default;
+    if (!in_array($v, $allowed, true)) fail('Invalid value for %s: %s', array($key, $v));
+    return $v;
+}
+
+function clean_path(string $p): string
+{
+    $p = str_replace('\\', '/', trim($p));   // Bareos accepts C:/... on Windows clients
+    if ($p === '' || strpbrk($p, "\"\0\r\n\t;@") !== false) {
+        fail('Invalid path: "%s"', array($p));
+    }
+    return $p;
+}
+
+function path_list($v): array
+{
+    if (is_string($v)) $v = preg_split('/\r?\n/', $v);
+    if (!is_array($v)) return array();
+    $out = array();
+    foreach ($v as $p) {
+        if (trim((string)$p) !== '') $out[] = clean_path((string)$p);
+    }
+    return array_values(array_unique($out));
+}
+
+/* ---------------------------------------------------------------- render */
+
+function render_client(array $c, string &$password): array
+{
+    $name = name_of($c, 'name', 'client name');
+    $addr = trim((string)($c['address'] ?? ''));
+    if (!preg_match(HOST_RE, $addr)) fail('Invalid address (use an IP address or hostname).');
+    $port = (int)($c['port'] ?? 9102);
+    if ($port < 1 || $port > 65535) fail('Invalid port.');
+    $password = trim((string)($c['password'] ?? ''));
+    if ($password === '') {
+        $password = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    } elseif (!preg_match('/^[A-Za-z0-9._~!#$%&*+=?^-]{8,128}$/', $password)) {
+        fail('Invalid password: 8 to 128 characters, without quotes, spaces, ; @ or \\.');
+    }
+    $desc = text_of($c, 'description', 'Description');
+
+    $l = array('Client {', "  Name = $name", "  Address = \"$addr\"", "  Port = $port", "  Password = \"$password\"");
+    if ($desc) $l[] = "  Description = \"$desc\"";
+    $l[] = '}';
+    return array('client', $name, implode("\n", $l) . "\n");
+}
+
+function render_fileset(array $f): array
+{
+    $name = name_of($f, 'name', 'FileSet name');
+    $inc = path_list($f['include'] ?? array());
+    if (!$inc) fail('Enter at least one path to include in the backup.');
+    $exc = path_list($f['exclude'] ?? array());
+    $comp = choice($f, 'compression', array('none', 'GZIP', 'LZ4', 'LZO'), 'LZ4');
+    $sig = choice($f, 'signature', array('MD5', 'SHA1', 'XXH128'), 'MD5');
+    $windows = !empty($f['windows']);
+    $onefs = !isset($f['one_fs']) || !empty($f['one_fs']);
+    $desc = text_of($f, 'description', 'Description');
+
+    $l = array('FileSet {', "  Name = $name");
+    if ($desc) $l[] = "  Description = \"$desc\"";
+    if ($windows) $l[] = '  Enable VSS = yes';
+    $l[] = '  Include {';
+    $l[] = '    Options {';
+    $l[] = "      Signature = $sig";
+    if ($comp !== 'none') $l[] = "      Compression = $comp";
+    if ($windows) $l[] = '      IgnoreCase = yes';
+    if (!$onefs) $l[] = '      OneFS = no';
+    $l[] = '    }';
+    foreach ($inc as $p) $l[] = "    File = \"$p\"";
+    $l[] = '  }';
+    if ($exc) {
+        $l[] = '  Exclude {';
+        foreach ($exc as $p) $l[] = "    File = \"$p\"";
+        $l[] = '  }';
+    }
+    $l[] = '}';
+    return array('fileset', $name, implode("\n", $l) . "\n");
+}
+
+function render_schedule(array $s): array
+{
+    $name = name_of($s, 'name', 'schedule name');
+    $preset = choice($s, 'preset', array('weekly', 'monthly', 'daily_full', 'custom'), 'weekly');
+    if ($preset === 'custom') {
+        $runs = array_values(array_filter(array_map('trim',
+            is_array($s['runs'] ?? null) ? $s['runs'] : preg_split('/\r?\n/', (string)($s['runs'] ?? '')))));
+        if (!$runs) fail('Enter at least one Run line for the custom schedule.');
+        foreach ($runs as $r) {
+            if (!preg_match(RUN_RE, $r)) fail('Invalid schedule line: "%s"', array($r));
+        }
+    } else {
+        $t = trim((string)($s['time'] ?? ''));
+        if (!preg_match(TIME_RE, $t)) fail('Invalid time (use HH:MM).');
+        $runs = array(
+            'daily_full' => array("Full daily at $t"),
+            'weekly'     => array("Full sun at $t", "Incremental mon-sat at $t"),
+            'monthly'    => array("Full 1st sun at $t", "Differential 2nd-5th sun at $t", "Incremental mon-sat at $t"),
+        )[$preset];
+    }
+    $l = array('Schedule {', "  Name = $name");
+    foreach ($runs as $r) $l[] = "  Run = $r";
+    $l[] = '}';
+    return array('schedule', $name, implode("\n", $l) . "\n");
+}
+
+/** Name of the dedicated pool of a job ("own volumes" option). */
+function own_pool_name(string $job): string
+{
+    $pool = "$job-pool";
+    if (strlen($pool) > 127) fail('The job name is too long for the own-volumes option (max. %s characters).', array(122));
+    return $pool;
+}
+
+/**
+ * Dedicated pool: one volume per job run, so the data of this job can later be
+ * deleted (and the space freed) without touching other backups.
+ */
+function render_own_pool(string $job, array $o): array
+{
+    $days = (int)($o['retention_days'] ?? 30);
+    if ($days < 1 || $days > 3650) fail('Retention must be between 1 and 3650 days.');
+    $name = own_pool_name($job);
+    $l = array(
+        'Pool {',
+        "  Name = $name",
+        "  Description = \"Own volumes of job $job (bareos-webui Wizard)\"",
+        '  Pool Type = Backup',
+        '  Maximum Volume Jobs = 1',
+        "  Label Format = \"$job-\"",
+        "  Volume Retention = $days days",
+        '  Recycle = yes',
+        '  AutoPrune = yes',
+        '  Action On Purge = Truncate',
+        '}',
+    );
+    return array('pool', $name, implode("\n", $l) . "\n");
+}
+
+/* ------------------------------------------------------------- databases */
+
+/*
+ * Database backup: before each run the File Daemon (as root, on the client)
+ * dumps the databases into a directory, and the FileSet backs up that
+ * directory. The dump script is generated here from validated fields only and
+ * is passed base64-encoded, so the RunScript command needs no quoting; the
+ * readable script is written as a comment above the Job.
+ * Requires a Linux client with bash, gzip, base64 and the database client
+ * tools (mysqldump/mariadb-dump or pg_dump).
+ */
+const DB_ENGINES = array('mysql', 'postgresql');
+const DB_NAME_RE = '/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$/';
+const DB_USER_RE = '/^[a-z_][a-z0-9_-]{0,31}$/';
+const CLIENT_PATH_RE = '#^(/[A-Za-z0-9._-]+)+$#';
+const DB_MAX_NAMES = 100;
+
+/** Absolute path on the client (no spaces, quotes, "..", or a system directory itself). */
+function client_path(string $p, string $label): string
+{
+    $p = rtrim(trim($p), '/');
+    if (!preg_match(CLIENT_PATH_RE, $p) || preg_match('#/\.\.?(/|$)#', $p)) {
+        fail('Invalid %s: "%s". Use an absolute path with letters, digits, dot, hyphen, underscore and /.', array($label, $p), array(0));
+    }
+    return $p;
+}
+
+function db_names($v): array
+{
+    if (is_string($v)) $v = preg_split('/[\s,]+/', $v);
+    if (!is_array($v)) return array();
+    $out = array();
+    foreach ($v as $n) {
+        $n = trim((string)$n);
+        if ($n === '') continue;
+        if (!preg_match(DB_NAME_RE, $n)) {
+            fail('Invalid database name: "%s". Use letters, digits, underscore, dot or hyphen.', array($n));
+        }
+        $out[] = $n;
+    }
+    $out = array_values(array_unique($out));
+    if (count($out) > DB_MAX_NAMES) fail('At most %s databases per job.', array(DB_MAX_NAMES));
+    return $out;
+}
+
+/** Validated database options: engine, names ([] = all), dir, defaults_file, os_user, port, cleanup. */
+function db_options(array $d, string $job): array
+{
+    $o = array('engine' => choice($d, 'engine', DB_ENGINES, 'mysql'), 'names' => db_names($d['databases'] ?? array()));
+    $dir = trim((string)($d['dump_dir'] ?? ''));
+    $o['dir'] = client_path($dir === '' ? "/var/backups/bareos-db/$job" : $dir, 'dump directory');
+    if (strlen($o['dir']) > DB_DIR_MAX) fail('The dump directory path is too long (max. %s characters).', array(DB_DIR_MAX));
+    foreach (array_merge(FORBIDDEN_PATHS, array('/home', '/opt', '/srv', '/mnt', '/media', '/var/lib', '/var/backups')) as $sys) {
+        if ($o['dir'] === $sys) {
+            fail('The dump directory cannot be a system directory itself (%s); use a subdirectory, e.g. %s.', array($sys, "/var/backups/bareos-db/$job"));
+        }
+    }
+    $o['defaults_file'] = null;
+    $o['os_user'] = 'postgres';
+    $o['port'] = null;
+    if ($o['engine'] === 'mysql') {
+        $f = trim((string)($d['defaults_file'] ?? ''));
+        if ($f !== '') $o['defaults_file'] = client_path($f, 'options file');
+    } else {
+        $u = trim((string)($d['os_user'] ?? ''));
+        if ($u !== '') {
+            if (!preg_match(DB_USER_RE, $u)) fail('Invalid system user: "%s".', array($u));
+            $o['os_user'] = $u;
+        }
+    }
+    // Port: PostgreSQL only (for MySQL/MariaDB set host and port in the options file).
+    $port = $o['engine'] === 'postgresql' ? trim((string)($d['port'] ?? '')) : '';
+    if ($port !== '') {
+        if (!ctype_digit($port) || (int)$port < 1 || (int)$port > 65535) fail('Invalid port.');
+        $o['port'] = (int)$port;
+    }
+    $o['cleanup'] = !empty($d['cleanup']);
+    return $o;
+}
+
+/** The bash script that dumps the databases (all values already validated). */
+function db_dump_script(array $o): string
+{
+    $names = implode("\n", $o['names']);
+    $head = "set -euo pipefail\numask 077\ncd /\nD='{$o['dir']}'\nDBS='$names'\n";
+    // Shared loop body: skips names the script cannot use safely as file names.
+    $check = "  [ -n \"\$db\" ] || continue\n"
+           . "  case \$db in .*|*[!A-Za-z0-9_.-]*) echo \"skipped, unsupported name: \$db\" >&2; RC=1; continue ;; esac\n";
+
+    if ($o['engine'] === 'mysql') {
+        $opt = $o['defaults_file'] ? "--defaults-extra-file={$o['defaults_file']}" : '';
+        return $head . "OPT='$opt'\n"
+            . "DUMP=\$(command -v mariadb-dump || command -v mysqldump) || { echo 'mysqldump/mariadb-dump not found' >&2; exit 1; }\n"
+            . "CLI=\$(command -v mariadb || command -v mysql) || { echo 'mysql client not found' >&2; exit 1; }\n"
+            . "mkdir -p \"\$D\"\n"
+            . "if [ -z \"\$DBS\" ]; then\n"
+            . "  DBS=\$(\$CLI \$OPT -N -B -e 'SHOW DATABASES' | grep -Ev '^(information_schema|performance_schema|sys)\$' || true)\n"
+            . "fi\n"
+            . "[ -n \"\$DBS\" ] || { echo 'no database found' >&2; exit 1; }\n"
+            . "rm -f \"\$D\"/*.sql.gz \"\$D\"/*.part\n"
+            . "RC=0\n"
+            . "while IFS= read -r db; do\n" . $check
+            . "  echo \"dump: \$db\"\n"
+            . "  \$DUMP \$OPT --single-transaction --quick --routines --triggers --events --hex-blob --databases \"\$db\" | gzip > \"\$D/\$db.sql.gz.part\"\n"
+            . "  mv -f \"\$D/\$db.sql.gz.part\" \"\$D/\$db.sql.gz\"\n"
+            . "done <<< \"\$DBS\"\n"
+            . "ls -l \"\$D\"\n"
+            . "exit \$RC\n";
+    }
+
+    $p = $o['port'] ? "-p {$o['port']}" : '';
+    return $head . "U='{$o['os_user']}'\nP='$p'\n"
+        . "command -v runuser >/dev/null || { echo 'runuser not found' >&2; exit 1; }\n"
+        . "mkdir -p \"\$D\"\n"
+        . "if [ -z \"\$DBS\" ]; then\n"
+        . "  DBS=\$(runuser -u \"\$U\" -- psql \$P -X -At -d template1 -c 'SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1')\n"
+        . "fi\n"
+        . "[ -n \"\$DBS\" ] || { echo 'no database found' >&2; exit 1; }\n"
+        . "rm -f \"\$D\"/*.dump \"\$D\"/*.sql.gz \"\$D\"/*.part\n"
+        . "echo 'dump: roles and tablespaces (globals.sql.gz)'\n"
+        . "runuser -u \"\$U\" -- pg_dumpall \$P --globals-only | gzip > \"\$D/globals.sql.gz.part\"\n"
+        . "mv -f \"\$D/globals.sql.gz.part\" \"\$D/globals.sql.gz\"\n"
+        . "RC=0\n"
+        . "while IFS= read -r db; do\n" . $check
+        . "  echo \"dump: \$db\"\n"
+        . "  runuser -u \"\$U\" -- pg_dump \$P -Fc -d \"\$db\" > \"\$D/\$db.dump.part\"\n"
+        . "  mv -f \"\$D/\$db.dump.part\" \"\$D/\$db.dump\"\n"
+        . "done <<< \"\$DBS\"\n"
+        . "ls -l \"\$D\"\n"
+        . "exit \$RC\n";
+}
+
+/*
+ * The File Daemon cuts a RunScript command at 1000 characters without any
+ * error (the job then ends "OK -- with warnings" without dumping anything),
+ * so every command generated here is kept below RUNSCRIPT_MAX, and checked.
+ * The script travels gzip + base64 encoded (no quotes to escape), split over
+ * several RunScripts that write it to a file in the dump directory; the last
+ * one decodes, runs and removes it.
+ */
+const RUNSCRIPT_MAX = 900;
+const DB_DIR_MAX = 200;
+
+function runscript_block(string $when, string $command, bool $failJob, bool $alsoOnFailure = false): array
+{
+    if (strlen($command) > RUNSCRIPT_MAX) {
+        fail('Generated command too long for the File Daemon (%s characters, limit %s).', array(strlen($command), RUNSCRIPT_MAX));
+    }
+    $l = array('  RunScript {', "    Runs When = $when");
+    if ($alsoOnFailure) array_push($l, '    Runs On Success = yes', '    Runs On Failure = yes');
+    array_push($l, '    Runs On Client = yes', '    Fail Job On Error = ' . ($failJob ? 'yes' : 'no'),
+               '    Command = "' . $command . '"', '  }');
+    return $l;
+}
+
+/** Commands that write the encoded script to the client and run it. */
+function encoded_commands(string $script, string $dir): array
+{
+    $f = "$dir/.wizard-dump";
+    $b64 = base64_encode(gzencode($script, 9));
+    $first = array("sh -c 'umask 077 && mkdir -p $dir && echo ", " > $f.b64'");
+    $next = array("sh -c 'echo ", " >> $f.b64'");
+    $cmds = array();
+    while ($b64 !== '') {
+        list($pre, $post) = $cmds ? $next : $first;
+        $room = RUNSCRIPT_MAX - strlen($pre) - strlen($post);
+        $cmds[] = $pre . substr($b64, 0, $room) . $post;
+        $b64 = (string)substr($b64, $room);
+    }
+    $cmds[] = "sh -c 'base64 -d $f.b64 | gunzip > $f.sh && bash $f.sh </dev/null; r=\$?; rm -f $f.b64 $f.sh; exit \$r'";
+    return $cmds;
+}
+
+/**
+ * Returns [comment lines, RunScript lines, FileSet resource] for a database
+ * job. The FileSet backs up only the dump directory, without compression
+ * (the dumps are already compressed).
+ */
+function render_database(array $d, string $job, string $fileset): array
+{
+    $o = db_options($d, $job);
+    $script = db_dump_script($o);
+    $label = $o['engine'] === 'mysql' ? 'MySQL/MariaDB' : 'PostgreSQL';
+
+    $cmds = encoded_commands($script, $o['dir']);
+    $c = array("# Database backup ($label) created by the bareos-webui Wizard.",
+               "# Before each run the client (as root) runs the script below, which dumps the",
+               "# databases into {$o['dir']}; the FileSet $fileset backs up that directory.",
+               '# The File Daemon accepts at most 1000 characters per command, so the script',
+               '# goes gzip + base64 encoded in ' . count($cmds) . " RunScripts: the first ones write it to",
+               "# {$o['dir']}/.wizard-dump.b64, the last one decodes, runs and removes it.");
+    if ($o['cleanup']) $c[] = "# After the backup the dump files are removed from {$o['dir']}.";
+    $c[] = '#';
+    foreach (explode("\n", rtrim($script)) as $line) $c[] = '#   ' . $line;
+
+    $r = array();
+    foreach ($cmds as $cmd) $r = array_merge($r, runscript_block('Before', $cmd, true));
+    if ($o['cleanup']) {
+        $rm = "sh -c 'rm -f {$o['dir']}/*.sql.gz {$o['dir']}/*.dump {$o['dir']}/*.part; rmdir {$o['dir']} 2>/dev/null; exit 0'";
+        $r = array_merge($r, runscript_block('After', $rm, false, true));
+    }
+
+    $fs = render_fileset(array('name' => $fileset, 'include' => array($o['dir']), 'compression' => 'none', 'signature' => 'MD5',
+                               'one_fs' => true, 'description' => "Database dumps of job $job ($label)"));
+    return array($c, $r, $fs);
+}
+
+function render_backup(array $b): array
+{
+    $name = name_of($b, 'name', 'job name');
+    $client = name_of($b, 'client', 'client');
+    $desc = text_of($b, 'description', 'Description');
+    $jobdefs = name_of($b, 'jobdefs', 'JobDefs', false);
+    $storage = name_of($b, 'storage', 'Storage', false);
+    $ownPool = !empty($b['own_pool']) && is_array($b['own_pool']);
+    $pool = $ownPool ? own_pool_name($name) : name_of($b, 'pool', 'Pool', false);
+    $messages = name_of($b, 'messages', 'Messages', false);
+    $level = choice($b, 'level', array('Full', 'Incremental', 'Differential'), 'Incremental');
+    $prio = (int)($b['priority'] ?? 10);
+    if ($prio < 1 || $prio > 100) fail('Priority must be between 1 and 100.');
+    if (!$jobdefs && !($storage && $pool && $messages)) {
+        fail('Without JobDefs, select Storage, Pool and Messages.');
+    }
+
+    $res = array();
+    if ($ownPool) {
+        $res[] = render_own_pool($name, $b['own_pool']);
+    }
+    $dbComment = $dbRun = array();
+    if (!empty($b['database']) && is_array($b['database'])) {
+        // Database job: the FileSet is always new and holds only the dump directory.
+        $fileset = name_of(is_array($b['new_fileset'] ?? null) ? $b['new_fileset'] : array(), 'name', 'FileSet name');
+        list($dbComment, $dbRun, $fs) = render_database($b['database'], $name, $fileset);
+        $res[] = $fs;
+    } elseif (!empty($b['new_fileset'])) {
+        $res[] = render_fileset($b['new_fileset']);
+        $fileset = $res[count($res) - 1][1];
+    } else {
+        $fileset = name_of($b, 'fileset', 'FileSet');
+    }
+    $schedule = null;
+    if (!empty($b['new_schedule'])) {
+        $res[] = render_schedule($b['new_schedule']);
+        $schedule = $res[count($res) - 1][1];
+    } elseif (!empty($b['schedule'])) {
+        $schedule = name_of($b, 'schedule', 'Schedule');
+    }
+
+    $l = array_merge($dbComment, array('Job {', "  Name = $name"));
+    if ($desc) $l[] = "  Description = \"$desc\"";
+    if ($jobdefs) $l[] = "  JobDefs = $jobdefs";
+    $l[] = '  Type = Backup';
+    $l[] = "  Level = $level";
+    $l[] = "  Client = $client";
+    $l[] = "  FileSet = $fileset";
+    if ($schedule) $l[] = "  Schedule = $schedule";
+    if ($storage) $l[] = "  Storage = $storage";
+    if ($pool) $l[] = "  Pool = $pool";
+    if ($ownPool) {
+        // A JobDefs may set per-level pools, which take precedence over Pool.
+        $l[] = "  Full Backup Pool = $pool";
+        $l[] = "  Differential Backup Pool = $pool";
+        $l[] = "  Incremental Backup Pool = $pool";
+    }
+    if ($messages) $l[] = "  Messages = $messages";
+    $l[] = "  Priority = $prio";
+    if (!$jobdefs) $l[] = "  Write Bootstrap = \"/var/lib/bareos/%n.bsr\"";
+    $l = array_merge($l, $dbRun);
+    $l[] = '}';
+    $res[] = array('job', $name, implode("\n", $l) . "\n");
+    return $res;
+}
+
+/* ----------------------------------------------------------------- apply */
+
+function conf_path(string $type, string $name): string
+{
+    return CONF_ROOT . "/bareos-dir.d/$type/$name.conf";
+}
+
+function director_name(): ?string
+{
+    foreach (glob(CONF_ROOT . '/bareos-dir.d/director/*.conf') ?: array() as $f) {
+        if (preg_match('/^\s*Name\s*=\s*"?([^"\s]+)"?/mi', (string)@file_get_contents($f), $m)) return $m[1];
+    }
+    return null;
+}
+
+function apply_resources(array $resources): array
+{
+    foreach ($resources as list($type, $name)) {
+        if (file_exists(conf_path($type, $name))) {
+            fail('A %s named "%s" already exists (%s).', array($type, $name, conf_path($type, $name)), array(0));
+        }
+    }
+    $written = array();
+    try {
+        foreach ($resources as list($type, $name, $content)) {
+            $path = conf_path($type, $name);
+            if (!is_dir(dirname($path))) throw new RuntimeException('Directory does not exist: ' . dirname($path));
+            $fh = @fopen($path, 'x');           // 'x' = fail if the file already exists
+            if (!$fh) fail('Permission denied creating %s', array($path));
+            fwrite($fh, $content);
+            fclose($fh);
+            chmod($path, 0640);
+            $written[] = $path;
+        }
+        $cmd = escapeshellarg(DIR_BIN) . ' -t -c ' . escapeshellarg(CONF_ROOT) . ' 2>&1';
+        exec($cmd, $lines, $rc);
+        if ($rc !== 0) {
+            fail("Configuration rejected by bareos-dir -t (nothing was applied):\n%s", array(implode("\n", $lines)));
+        }
+    } catch (Throwable $e) {
+        foreach ($written as $p) @unlink($p);
+        throw $e;
+    }
+    return $written;
+}
+
+/* ---------------------------------------------------------------- delete */
+
+/** Regex for a directive keyword; Bareos ignores spaces in keywords ("File Set" = "FileSet"). */
+function key_re(string $key): string
+{
+    return implode('\s*', array_map(function ($c) { return preg_quote($c, '/'); }, str_split(str_replace(' ', '', $key))));
+}
+
+/** Value of a simple directive ("FileSet = x") in a resource file, or null. */
+function directive(string $content, string $key): ?string
+{
+    // Quoted value, or unquoted value up to an optional trailing "# comment".
+    $re = '/^\s*' . key_re($key) . '\s*=\s*(?:"([^"\r\n]*)"|([^"#\r\n]*?))\s*(?:#.*)?$/mi';
+    if (!preg_match($re, $content, $m)) return null;
+    $v = trim(isset($m[2]) && $m[2] !== '' ? $m[2] : $m[1]);
+    return $v === '' ? null : $v;
+}
+
+/** Regex matching a "key = value" line (value optionally quoted, optional trailing comment). */
+function value_re(string $keyRe, string $value): string
+{
+    return '/^\s*' . $keyRe . '\s*=\s*"?' . preg_quote($value, '/') . '"?\s*(?:#.*)?$/mi';
+}
+
+/**
+ * The resource file of $type/$name, only if it holds exactly that one
+ * resource (so deleting the file deletes nothing else).
+ */
+function standalone_resource_file(string $type, string $name): ?string
+{
+    $path = conf_path($type, $name);
+    if (!is_file($path) || is_link($path)) return null;
+    $content = (string)file_get_contents($path);
+    $blocks = preg_match_all('/^\s*(Job|Job\s*Defs|File\s*Set|Schedule|Client|Pool)\s*\{/mi', $content);
+    if ($blocks !== 1) return null;
+    return directive($content, 'Name') === $name ? $path : null;
+}
+
+/** Job/JobDefs files (other than $except) that reference $key = $value. */
+function references(string $key, string $value, string $except): array
+{
+    $users = array();
+    foreach (array('job', 'jobdefs') as $dir) {
+        foreach (glob(CONF_ROOT . "/bareos-dir.d/$dir/*.conf") ?: array() as $f) {
+            if (realpath($f) === realpath($except)) continue;
+            $c = (string)file_get_contents($f);
+            if (preg_match(value_re(key_re($key), $value), $c)) {
+                $users[] = directive($c, 'Name') ?: basename($f, '.conf');
+            }
+        }
+    }
+    return $users;
+}
+
+/**
+ * Resources (other than the files in $except) that reference pool $pool in
+ * any "... Pool = x" directive: Pool, Full/Differential/Incremental Backup
+ * Pool, Next Pool, Scratch Pool, Recycle Pool...
+ */
+function pool_references(string $pool, array $except): array
+{
+    $except = array_map('realpath', $except);
+    $users = array();
+    foreach (array('job', 'jobdefs', 'pool', 'schedule') as $dir) {
+        foreach (glob(CONF_ROOT . "/bareos-dir.d/$dir/*.conf") ?: array() as $f) {
+            if (in_array(realpath($f), $except, true)) continue;
+            $c = (string)file_get_contents($f);
+            if (preg_match(value_re('[^#\r\n=]*P\s*o\s*o\s*l', $pool), $c)) {
+                $users[] = directive($c, 'Name') ?: basename($f, '.conf');
+            }
+        }
+    }
+    return $users;
+}
+
+/** What deleting the configuration of job $name would remove. */
+function delete_plan(string $name): array
+{
+    $jobFile = standalone_resource_file('job', $name);
+    if (!$jobFile) {
+        fail('The job "%s" is not defined in its own file %s, so it cannot be removed here.', array($name, conf_path('job', $name)));
+    }
+    $content = (string)file_get_contents($jobFile);
+    $plan = array('job_file' => $jobFile, 'jobdefs' => directive($content, 'JobDefs'));
+    foreach (array('fileset' => 'FileSet', 'schedule' => 'Schedule') as $type => $key) {
+        $value = directive($content, $key);
+        $entry = array('name' => $value, 'file' => null, 'used_by' => array(), 'removable' => false);
+        if ($value !== null && preg_match(NAME_RE, $value)) {
+            $entry['file'] = standalone_resource_file($type, $value);
+            $entry['used_by'] = references($key, $value, $jobFile);
+            $entry['removable'] = $entry['file'] !== null && !$entry['used_by'];
+        }
+        $plan[$type] = $entry;
+    }
+    // Pool: only removable when it is used by this job alone (e.g. created by
+    // the "own volumes" option).
+    $value = directive($content, 'Pool');
+    $entry = array('name' => $value, 'file' => null, 'used_by' => array(), 'removable' => false);
+    if ($value !== null && preg_match(NAME_RE, $value)) {
+        $entry['file'] = standalone_resource_file('pool', $value);
+        $entry['used_by'] = pool_references($value, array_filter(array($jobFile, $entry['file'])));
+        $entry['removable'] = $entry['file'] !== null && !$entry['used_by'];
+    }
+    $plan['pool'] = $entry;
+    return $plan;
+}
+
+function delete_config(string $name, bool $withFileset, bool $withSchedule, bool $withPool = false): array
+{
+    $plan = delete_plan($name);
+    $targets = array($plan['job_file']);
+    if ($withFileset && $plan['fileset']['removable']) $targets[] = $plan['fileset']['file'];
+    if ($withSchedule && $plan['schedule']['removable']) $targets[] = $plan['schedule']['file'];
+    if ($withPool && $plan['pool']['removable']) $targets[] = $plan['pool']['file'];
+
+    $saved = array();
+    foreach ($targets as $f) $saved[$f] = (string)file_get_contents($f);
+    try {
+        foreach ($targets as $f) {
+            if (!@unlink($f)) fail('Permission denied removing %s', array($f));
+        }
+        exec(escapeshellarg(DIR_BIN) . ' -t -c ' . escapeshellarg(CONF_ROOT) . ' 2>&1', $lines, $rc);
+        if ($rc !== 0) {
+            fail("Configuration rejected by bareos-dir -t (nothing was applied):\n%s", array(implode("\n", $lines)));
+        }
+    } catch (Throwable $e) {
+        foreach ($saved as $f => $c) {                // put everything back
+            if (!file_exists($f)) { file_put_contents($f, $c); chmod($f, 0640); }
+        }
+        throw $e;
+    }
+    return array_keys($saved);
+}
+
+/** Directories of the Storage Daemon file devices (Archive Device). */
+function archive_dirs(): array
+{
+    $dirs = array();
+    foreach (glob(CONF_ROOT . '/bareos-sd.d/device/*.conf') ?: array() as $f) {
+        $dev = directive((string)file_get_contents($f), 'Archive Device');
+        if ($dev && $dev[0] === '/' && is_dir($dev)) $dirs[] = rtrim(realpath($dev), '/');
+    }
+    return array_values(array_unique($dirs));
+}
+
+/**
+ * Runs bconsole with the given lines (already validated by the caller) and
+ * returns its output lines, or null when bconsole fails.
+ */
+function bconsole(array $lines): ?array
+{
+    $args = implode(' ', array_map('escapeshellarg', $lines));
+    exec("printf '%s\\n' $args | bconsole -c " . escapeshellarg(CONF_ROOT . '/bconsole.conf') . ' 2>&1', $out, $rc);
+    return $rc === 0 ? $out : null;
+}
+
+/** JSON result of a bconsole command in API mode 2, or null. */
+function bconsole_json(string $cmd): ?array
+{
+    $out = bconsole(array('.api 2 compact=yes', $cmd));
+    $json = $out ? json_decode((string)end($out), true) : null;
+    return is_array($json) && isset($json['result']) && is_array($json['result']) ? $json['result'] : null;
+}
+
+/** true if the volume still exists in the catalog (asked through bconsole). */
+function volume_in_catalog(string $volume): bool
+{
+    $res = bconsole_json("list volume=$volume");
+    if ($res === null || !array_key_exists('volume', $res)) {
+        fail('Could not check volume %s in the catalog (bconsole failed).', array($volume));
+    }
+    return !empty($res['volume']);
+}
+
+/**
+ * Removes the catalog record of a pool that is no longer in the Director
+ * configuration and has no volumes. Anything else is refused.
+ */
+function delete_pool_record(string $pool): string
+{
+    $configured = bconsole_json('.pools');
+    $volumes = bconsole_json("list volumes pool=$pool");
+    if ($configured === null || $volumes === null) {
+        fail('Could not check pool %s in the catalog (bconsole failed).', array($pool));
+    }
+    foreach ($configured['pools'] ?? array() as $p) {
+        if (($p['name'] ?? '') === $pool) return 'still-configured';
+    }
+    if (strpos(json_encode($volumes), '"volumename"') !== false) return 'has-volumes';
+    bconsole(array("delete pool=$pool", 'yes'));
+    $left = bconsole_json('list pools');
+    if ($left === null) return 'unknown';
+    return strpos(json_encode($left), '"name":' . json_encode($pool)) === false ? 'deleted' : 'not-deleted';
+}
+
+/**
+ * Removes the files of volumes that are no longer in the catalog. A volume
+ * still known to the catalog is never touched, so only data already
+ * deleted by a user allowed to run "delete volume" can be removed here.
+ */
+function delete_volume_files(array $volumes): array
+{
+    $volumes = array_map('strval', $volumes);
+    foreach ($volumes as $v) {                 // validate everything before touching anything
+        if (!preg_match(NAME_RE, $v)) fail('Invalid %s: "%s". Use letters, digits, dot, hyphen or underscore, without spaces.', array('volume', $v), array(0));
+    }
+    $dirs = archive_dirs();
+    $result = array();
+    foreach ($volumes as $v) {
+        if (volume_in_catalog($v)) {
+            $result[$v] = 'in-catalog';
+            continue;
+        }
+        $result[$v] = 'not-found';
+        foreach ($dirs as $d) {
+            $f = "$d/$v";
+            if (is_file($f) && !is_link($f) && dirname(realpath($f)) === $d) {
+                $result[$v] = @unlink($f) ? 'removed' : 'permission-denied';
+                break;
+            }
+        }
+    }
+    return $result;
+}
+
+/* ----------------------------------------------------------------- users */
+
+/*
+ * Users of the webui are Director Console resources. The wizard manages them
+ * with three levels, each mapped to one profile:
+ *   view   -> webui-readonly      (shipped with bareos-webui)
+ *   create -> webui-admin         (shipped with bareos-webui)
+ *   delete -> webui-admin-wizard  (webui-admin + delete/purge; created if missing)
+ */
+const LEVEL_PROFILES = array('view' => 'webui-readonly', 'create' => 'webui-admin', 'delete' => 'webui-admin-wizard');
+const PASSWORD_RE = '/^[A-Za-z0-9._~!#$%&*+=?^-]{8,128}$/';
+
+function profile_exists(string $name): bool
+{
+    foreach (glob(CONF_ROOT . '/bareos-dir.d/profile/*.conf') ?: array() as $f) {
+        if (directive((string)file_get_contents($f), 'Name') === $name) return true;
+    }
+    return false;
+}
+
+/** Profile content for a level whose profile is missing, or null. */
+function missing_profile(string $level): ?array
+{
+    $name = LEVEL_PROFILES[$level];
+    if (profile_exists($name)) return null;
+    $acl = "  Job ACL = *all*\n  Schedule ACL = *all*\n  Catalog ACL = *all*\n  Pool ACL = *all*\n  Storage ACL = *all*\n"
+         . "  Client ACL = *all*\n  FileSet ACL = *all*\n  Where ACL = *all*\n  Plugin Options ACL = *all*\n";
+    $cmd = array(
+        'view' => "  CommandACL = .api, .help, use, version, status\n  CommandACL = list, llist\n"
+                . "  CommandACL = .clients, .jobs, .filesets, .pools, .storages, .defaults, .schedule\n"
+                . "  CommandACL = .bvfs_lsdirs, .bvfs_lsfiles, .bvfs_update, .bvfs_get_jobids, .bvfs_versions, .bvfs_restore\n",
+        'create' => "  CommandACL = !.bvfs_clear_cache, !.exit, !.sql, !configure, !create, !delete, !purge, !prune, !sqlquery, !umount, !unmount, *all*\n",
+        'delete' => "  CommandACL = !.bvfs_clear_cache, !.exit, !.sql, !configure, !create, !prune, !sqlquery, !umount, !unmount, *all*\n",
+    )[$level];
+    $content = "# Created by the bareos-webui Wizard (user level \"$level\").\nProfile {\n  Name = $name\n" . $cmd . $acl . "}\n";
+    return array('profile', $name, $content);
+}
+
+/** Console resources in their own files, with their level when managed by the wizard. */
+function list_users(): array
+{
+    $users = array();
+    $byProfile = array_flip(LEVEL_PROFILES);
+    foreach (glob(CONF_ROOT . '/bareos-dir.d/console/*.conf') ?: array() as $f) {
+        $c = (string)file_get_contents($f);
+        $name = directive($c, 'Name');
+        if ($name === null) continue;
+        preg_match_all('/^\s*' . key_re('Profile') . '\s*=\s*"?([^"\r\n]+?)"?\s*$/mi', $c, $m);
+        $profiles = $m[1];
+        $ownAcl = (bool)preg_match('/^\s*[A-Za-z ]*A\s*C\s*L\s*=/mi', $c);
+        $level = (count($profiles) === 1 && !$ownAcl && isset($byProfile[$profiles[0]])) ? $byProfile[$profiles[0]] : null;
+        $standalone = preg_match_all('/^\s*Console\s*\{/mi', $c) === 1 && basename($f) === "$name.conf" && preg_match(NAME_RE, $name);
+        $users[$name] = array(
+            'name' => $name,
+            'description' => directive($c, 'Description'),
+            'profiles' => $profiles,
+            'level' => $level,
+            'managed' => $standalone && $level !== null,
+            'file' => $f,
+        );
+    }
+    ksort($users, SORT_NATURAL | SORT_FLAG_CASE);
+    return $users;
+}
+
+function user_password(array $u): string
+{
+    $p = (string)($u['password'] ?? '');
+    if (!preg_match(PASSWORD_RE, $p)) {
+        fail('Invalid password: 8 to 128 characters, without quotes, spaces, ; @ or \\.');
+    }
+    return $p;
+}
+
+/** Writes/replaces/removes console files, validates, and rolls back on error. */
+function apply_user_change(array $writes, array $removes, array $creates): array
+{
+    // At least one full-level user must remain.
+    $after = list_users();
+    foreach ($removes as $f) {
+        foreach ($after as $n => $u) if ($u['file'] === $f) unset($after[$n]);
+    }
+    $full = 0;
+    foreach ($after as $n => $u) {
+        $lvl = $u['level'];
+        foreach ($writes as $f => $c) {
+            if ($u['file'] === $f) $lvl = array_search(directive($c, 'Profile'), LEVEL_PROFILES, true) ?: null;
+        }
+        if ($lvl === 'delete') $full++;
+    }
+    foreach ($creates as list(, , $c)) {
+        if (directive($c, 'Profile') === LEVEL_PROFILES['delete']) $full++;
+    }
+    if ($full === 0) fail('At least one user must keep the "view + create + delete" level.');
+
+    $saved = array();
+    $created = array();
+    try {
+        foreach ($creates as list($type, $name, $content)) {
+            $path = conf_path($type, $name);
+            $fh = @fopen($path, 'x');
+            if (!$fh) fail('Permission denied creating %s', array($path));
+            fwrite($fh, $content);
+            fclose($fh);
+            chmod($path, 0640);
+            $created[] = $path;
+        }
+        foreach ($writes + array_fill_keys($removes, null) as $f => $c) {
+            $saved[$f] = (string)file_get_contents($f);
+            if ($c === null) {
+                if (!@unlink($f)) fail('Permission denied removing %s', array($f));
+            } elseif (@file_put_contents($f, $c) === false) {
+                fail('Permission denied writing %s', array($f));
+            }
+        }
+        exec(escapeshellarg(DIR_BIN) . ' -t -c ' . escapeshellarg(CONF_ROOT) . ' 2>&1', $lines, $rc);
+        if ($rc !== 0) {
+            fail("Configuration rejected by bareos-dir -t (nothing was applied):\n%s", array(implode("\n", $lines)));
+        }
+    } catch (Throwable $e) {
+        foreach ($created as $p) @unlink($p);
+        foreach ($saved as $f => $c) { file_put_contents($f, $c); chmod($f, 0640); }
+        throw $e;
+    }
+    return array_merge($created, array_keys($writes), $removes);
+}
+
+function managed_user(string $name): array
+{
+    $users = list_users();
+    if (!isset($users[$name])) fail('User "%s" not found.', array($name));
+    if (!$users[$name]['managed']) {
+        fail('User "%s" has a custom configuration and cannot be changed here.', array($name));
+    }
+    return $users[$name];
+}
+
+function user_create(array $in): array
+{
+    $name = name_of($in, 'name', 'user name');
+    $level = choice($in, 'level', array_keys(LEVEL_PROFILES), 'view');
+    $password = user_password($in);
+    $desc = text_of($in, 'description', 'Description');
+    if (isset(list_users()[$name]) || file_exists(conf_path('console', $name))) {
+        fail('A %s named "%s" already exists (%s).', array('user', $name, conf_path('console', $name)), array(0));
+    }
+    $creates = array();
+    if ($p = missing_profile($level)) $creates[] = $p;
+    $l = array('Console {', "  Name = $name");
+    if ($desc) $l[] = "  Description = \"$desc\"";
+    $l[] = "  Password = \"$password\"";
+    $l[] = '  Profile = ' . LEVEL_PROFILES[$level];
+    $l[] = '  TLS Enable = no              # the webui connects without TLS (see directors.ini)';
+    $l[] = '}';
+    $creates[] = array('console', $name, implode("\n", $l) . "\n");
+    return apply_user_change(array(), array(), $creates);
+}
+
+function user_update(array $in): array
+{
+    $u = managed_user(name_of($in, 'name', 'user name'));
+    $c = (string)file_get_contents($u['file']);
+    $creates = array();
+    if (!empty($in['level'])) {
+        $level = choice($in, 'level', array_keys(LEVEL_PROFILES), 'view');
+        if ($p = missing_profile($level)) $creates[] = $p;
+        $profile = LEVEL_PROFILES[$level];
+        $c = preg_replace_callback('/^(\s*' . key_re('Profile') . '\s*=\s*).*$/mi',
+            function ($m) use ($profile) { return $m[1] . $profile; }, $c, 1);
+    }
+    if (!empty($in['password'])) {
+        $pw = user_password($in);
+        $n = 0;
+        // Callback: the password may contain "$", which preg_replace would treat as a backreference.
+        $c = preg_replace_callback('/^(\s*' . key_re('Password') . '\s*=\s*).*$/mi',
+            function ($m) use ($pw) { return $m[1] . '"' . $pw . '"'; }, $c, 1, $n);
+        if (!$n) fail('User "%s" has a custom configuration and cannot be changed here.', array($u['name']));
+    }
+    return apply_user_change(array($u['file'] => $c), array(), $creates);
+}
+
+function user_delete(array $in): array
+{
+    $u = managed_user(name_of($in, 'name', 'user name'));
+    return apply_user_change(array(), array($u['file']), array());
+}
+
+/* ---------------------------------------------------------- storages */
+
+/*
+ * A backup location is a Storage Daemon file Device (Archive Device = a
+ * directory) plus the Director Storage resource that points to it. Each
+ * location gets its own Media Type ("File-<name>"): Bareos treats volumes with
+ * the same Media Type as interchangeable, so two directories must never share
+ * one.
+ */
+const SD_CONF_D = CONF_ROOT . '/bareos-sd.d';
+const SD_BIN = '/usr/sbin/bareos-sd';
+const PATH_RE = '#^(/[A-Za-z0-9._-]+)+/?$#';
+const FORBIDDEN_PATHS = array('/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/libx32', '/proc', '/root',
+                              '/run', '/sbin', '/snap', '/sys', '/usr', '/var', '/tmp');
+const ALLOWED_UNDER_FORBIDDEN = array('/var/lib/bareos/storage');
+
+function sd_device_path(string $name): string
+{
+    return SD_CONF_D . "/device/$name.conf";
+}
+
+function clean_location_path(string $p): string
+{
+    $p = rtrim(trim($p), '/');
+    if ($p === '' || !preg_match(PATH_RE, $p) || preg_match('#/\.\.?(/|$)#', $p)) {
+        fail('Invalid directory: "%s". Use an absolute path with letters, digits, dot, hyphen, underscore and /.', array($p));
+    }
+    foreach (ALLOWED_UNDER_FORBIDDEN as $ok) {
+        if ($p === $ok || strpos($p, "$ok/") === 0) return $p;
+    }
+    foreach (FORBIDDEN_PATHS as $bad) {
+        if ($p === $bad || strpos($p, "$bad/") === 0) fail('The directory %s is inside a system directory (%s) and cannot be used.', array($p, $bad));
+    }
+    return $p;
+}
+
+/** Mount point, source and type of the file system holding $path (from /proc/mounts). */
+function mount_info(string $path): array
+{
+    $best = array('target' => '/', 'source' => '?', 'fstype' => '?');
+    foreach (@file('/proc/mounts', FILE_IGNORE_NEW_LINES) ?: array() as $line) {
+        $f = explode(' ', $line);
+        if (count($f) < 3) continue;
+        $target = stripcslashes($f[1]);
+        $prefix = rtrim($target, '/') . '/';
+        if (($path === $target || strpos($path . '/', $prefix) === 0) && strlen($target) >= strlen($best['target'])) {
+            $best = array('target' => $target, 'source' => stripcslashes($f[0]), 'fstype' => $f[2]);
+        }
+    }
+    return $best;
+}
+
+/** Director Storage resources: name => [file, device, media_type, address, standalone]. */
+function dir_storages(): array
+{
+    $out = array();
+    foreach (glob(CONF_ROOT . '/bareos-dir.d/storage/*.conf') ?: array() as $f) {
+        $c = (string)file_get_contents($f);
+        $name = directive($c, 'Name');
+        if ($name === null) continue;
+        $out[$name] = array(
+            'file' => $f,
+            'device' => directive($c, 'Device'),
+            'media_type' => directive($c, 'Media Type'),
+            'address' => directive($c, 'Address'),
+            'standalone' => preg_match_all('/^\s*Storage\s*\{/mi', $c) === 1 && basename($f) === "$name.conf",
+        );
+    }
+    return $out;
+}
+
+/** SD Devices: name => [file, path, media_type, count, standalone]. */
+function sd_devices(): array
+{
+    $out = array();
+    foreach (glob(SD_CONF_D . '/device/*.conf') ?: array() as $f) {
+        $c = (string)file_get_contents($f);
+        $name = directive($c, 'Name');
+        if ($name === null) continue;
+        $out[$name] = array(
+            'file' => $f,
+            'path' => directive($c, 'Archive Device'),
+            'media_type' => directive($c, 'Media Type'),
+            'count' => (int)(directive($c, 'Count') ?: 1),
+            'description' => directive($c, 'Description'),
+            'standalone' => preg_match_all('/^\s*Device\s*\{/mi', $c) === 1 && basename($f) === "$name.conf",
+        );
+    }
+    return $out;
+}
+
+/** Jobs/JobDefs/Pools whose configuration uses Storage = $name. */
+function storage_references(string $name): array
+{
+    $users = array();
+    foreach (array('job', 'jobdefs', 'pool') as $dir) {
+        foreach (glob(CONF_ROOT . "/bareos-dir.d/$dir/*.conf") ?: array() as $f) {
+            $c = (string)file_get_contents($f);
+            if (preg_match(value_re(key_re('Storage'), $name), $c)) {
+                $users[] = $dir . ' ' . (directive($c, 'Name') ?: basename($f, '.conf'));
+            }
+        }
+    }
+    return $users;
+}
+
+function list_storages(): array
+{
+    $devices = sd_devices();
+    $list = array();
+    foreach (dir_storages() as $name => $s) {
+        $dev = $s['device'] !== null && isset($devices[$s['device']]) ? $devices[$s['device']] : null;
+        $path = $dev['path'] ?? null;
+        $entry = array(
+            'name' => $name,
+            'device' => $s['device'],
+            'media_type' => $s['media_type'],
+            'path' => $path,
+            'description' => $dev['description'] ?? null,
+            'used_by' => storage_references($name),
+            'managed' => $s['standalone'] && $dev && $dev['standalone'] && $path !== null,
+        );
+        if ($path !== null && $path[0] === '/') {
+            $entry['exists'] = is_dir($path);
+            $entry['writable'] = $entry['exists'] && is_writable($path);
+            $entry['mount'] = mount_info($path);
+            $entry['total'] = $entry['exists'] ? @disk_total_space($path) : null;
+            $entry['free'] = $entry['exists'] ? @disk_free_space($path) : null;
+        }
+        $list[] = $entry;
+    }
+    usort($list, function ($a, $b) { return strnatcasecmp($a['name'], $b['name']); });
+    return $list;
+}
+
+/** Runs bareos-dir -t and bareos-sd -t; fails with their output. */
+function test_configs(): void
+{
+    foreach (array(DIR_BIN, SD_BIN) as $bin) {
+        exec(escapeshellarg($bin) . ' -t -c ' . escapeshellarg(CONF_ROOT) . ' 2>&1', $lines, $rc);
+        if ($rc !== 0) {
+            fail("Configuration rejected by %s -t (nothing was applied):\n%s", array(basename($bin), implode("\n", $lines)));
+        }
+        $lines = array();
+    }
+}
+
+function storage_create(array $in): array
+{
+    $name = name_of($in, 'name', 'location name');
+    if (strlen($name) > 60) fail('The location name must have at most %s characters.', array(60));
+    $path = clean_location_path((string)($in['path'] ?? ''));
+    $desc = text_of($in, 'description', 'Description');
+    $storages = dir_storages();
+    $devices = sd_devices();
+    if (isset($storages[$name]) || isset($devices[$name]) || file_exists(conf_path('storage', $name)) || file_exists(sd_device_path($name))) {
+        fail('A %s named "%s" already exists (%s).', array('storage', $name, conf_path('storage', $name)), array(0));
+    }
+    foreach ($devices as $d) {
+        if ($d['path'] !== null && rtrim($d['path'], '/') === $path) {
+            fail('The directory %s is already used by another location.', array($path));
+        }
+    }
+    // Address and password of this Storage Daemon, taken from an existing Director Storage.
+    $template = null;
+    foreach ($storages as $s) {
+        if ($s['device'] !== null && isset($devices[$s['device']])) { $template = $s; break; }
+    }
+    if (!$template) fail('No existing Storage resource points to this Storage Daemon; create the first one manually.');
+    $tc = (string)file_get_contents($template['file']);
+    $password = directive($tc, 'Password');
+    $address = directive($tc, 'Address');
+    $port = directive($tc, 'Port');
+    if ($password === null || $address === null) fail('No existing Storage resource points to this Storage Daemon; create the first one manually.');
+
+    // Directory.
+    $createdDir = false;
+    if (!is_dir($path)) {
+        if (empty($in['create_dir'])) fail('The directory %s does not exist.', array($path));
+        if (!@mkdir($path, 0750, true)) {
+            fail('Could not create %s: user bareos has no permission on the parent directory. Create it as root: mkdir -p %s && chown bareos:bareos %s', array($path, $path, $path));
+        }
+        $createdDir = true;
+    }
+    if (!is_writable($path)) {
+        fail('User bareos cannot write to %s. Fix it as root: chown bareos:bareos %s', array($path, $path));
+    }
+
+    $mediaType = "File-$name";
+    $d = $desc ?: "Backups in $path";
+    $dev = "Device {\n  Name = $name\n  Description = \"$d\"\n  Media Type = $mediaType\n  Archive Device = $path\n"
+         . "  Label Media = yes\n  Random Access = yes\n  Automatic Mount = yes\n  Removable Media = no\n  Always Open = no\n"
+         . "  Count = 5                      # up to 5 jobs writing at the same time\n}\n";
+    $sto = "Storage {\n  Name = $name\n  Description = \"$d\"\n  Address = $address\n" . ($port ? "  Port = $port\n" : '')
+         . "  Password = \"$password\"\n  Device = $name\n  Media Type = $mediaType\n  Maximum Concurrent Jobs = 5\n}\n";
+
+    $written = array();
+    try {
+        foreach (array(sd_device_path($name) => $dev, conf_path('storage', $name) => $sto) as $f => $c) {
+            $fh = @fopen($f, 'x');
+            if (!$fh) fail('Permission denied creating %s', array($f));
+            fwrite($fh, $c);
+            fclose($fh);
+            chmod($f, 0640);
+            $written[] = $f;
+        }
+        test_configs();
+    } catch (Throwable $e) {
+        foreach ($written as $f) @unlink($f);
+        if ($createdDir) @rmdir($path);
+        throw $e;
+    }
+    return array('files' => $written, 'created_dir' => $createdDir ? $path : null, 'media_type' => $mediaType);
+}
+
+function storage_delete(array $in): array
+{
+    $name = name_of($in, 'name', 'location name');
+    $loc = null;
+    foreach (list_storages() as $s) if ($s['name'] === $name) $loc = $s;
+    if (!$loc) fail('Location "%s" not found.', array($name));
+    if (!$loc['managed']) fail('Location "%s" has a custom configuration and cannot be changed here.', array($name));
+    if ($loc['used_by']) fail('Location "%s" is still used by: %s.', array($name, implode(', ', $loc['used_by'])));
+    // No volume of this location may remain in the catalog.
+    $vols = bconsole_json('list volumes');
+    if ($vols === null) fail('Could not check volume %s in the catalog (bconsole failed).', array($name));
+    $n = 0;
+    array_walk_recursive($vols, function ($v, $k) use (&$n, $loc) { if ($k === 'mediatype' && $v === $loc['media_type']) $n++; });
+    if ($n) fail('Location "%s" still has %s volume(s) in the catalog. Delete the backups stored there first.', array($name, $n));
+
+    $files = array(dir_storages()[$name]['file'], sd_devices()[$loc['device']]['file']);
+    $saved = array();
+    try {
+        foreach ($files as $f) {
+            $saved[$f] = (string)file_get_contents($f);
+            if (!@unlink($f)) fail('Permission denied removing %s', array($f));
+        }
+        test_configs();
+    } catch (Throwable $e) {
+        foreach ($saved as $f => $c) if (!file_exists($f)) { file_put_contents($f, $c); chmod($f, 0640); }
+        throw $e;
+    }
+    return array('files' => $files, 'path' => $loc['path']);
+}
+
+/* ------------------------------------------------------------------ main */
+
+if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+    out(array('ok' => false, 'error' => 'Do not run as root; use sudo -u bareos.'), 2);
+}
+
+$in = json_decode(stream_get_contents(STDIN, 1 << 20), true);
+if (!is_array($in)) out(array('ok' => false, 'error' => 'Invalid JSON input.'), 2);
+
+try {
+    $mode = choice($in, 'mode', array('preview', 'apply', 'delete_plan', 'delete_config', 'delete_volume_files', 'delete_pool_record',
+                                      'users_list', 'user_create', 'user_update', 'user_delete',
+                                      'storage_list', 'storage_create', 'storage_delete'), 'preview');
+    $result = array('ok' => true, 'director' => director_name());
+
+    if ($mode === 'storage_list') out($result + array('storages' => list_storages()));
+    if ($mode === 'storage_create') out($result + storage_create($in));
+    if ($mode === 'storage_delete') out($result + storage_delete($in));
+
+    if ($mode === 'users_list') {
+        $users = array_values(array_map(function ($u) { unset($u['file']); return $u; }, list_users()));
+        out($result + array('users' => $users, 'levels' => LEVEL_PROFILES));
+    }
+    if ($mode === 'user_create') out($result + array('files' => user_create($in)));
+    if ($mode === 'user_update') out($result + array('files' => user_update($in)));
+    if ($mode === 'user_delete') out($result + array('files' => user_delete($in)));
+
+    if ($mode === 'delete_plan') {
+        out($result + array('plan' => delete_plan(name_of($in, 'job', 'job name'))));
+    }
+    if ($mode === 'delete_config') {
+        $files = delete_config(name_of($in, 'job', 'job name'), !empty($in['remove_fileset']),
+                               !empty($in['remove_schedule']), !empty($in['remove_pool']));
+        out($result + array('files' => $files));
+    }
+    if ($mode === 'delete_pool_record') {
+        out($result + array('pool' => delete_pool_record(name_of($in, 'pool', 'Pool'))));
+    }
+    if ($mode === 'delete_volume_files') {
+        out($result + array('volumes' => delete_volume_files(is_array($in['volumes'] ?? null) ? $in['volumes'] : array())));
+    }
+
+    if (isset($in['client'])) {
+        $password = '';
+        $resources = array(render_client($in['client'], $password));
+        $result['client_password'] = $password;
+    } elseif (isset($in['backup'])) {
+        $resources = render_backup($in['backup']);
+    } else {
+        fail('Nothing to do.');
+    }
+
+    $result['preview'] = '';
+    foreach ($resources as list($type, $name, $content)) {
+        $result['preview'] .= '# ' . conf_path($type, $name) . "\n" . $content . "\n";
+    }
+    if ($mode === 'apply') {
+        $result['files'] = apply_resources($resources);
+    }
+    out($result);
+} catch (InputError $e) {
+    out(array('ok' => false, 'error' => $e->getMessage(), 'error_fmt' => $e->fmt,
+              'error_args' => $e->args, 'error_label_args' => $e->labels), 1);
+} catch (Throwable $e) {
+    out(array('ok' => false, 'error' => 'Internal error: ' . $e->getMessage()), 1);
+}

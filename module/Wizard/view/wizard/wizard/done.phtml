@@ -1,0 +1,55 @@
+<?php
+$this->headTitle($this->translate('Backup created', 'wizard'));
+$r = $this->result;
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+?>
+<ul class="nav nav-tabs">
+   <li class="active"><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'storage')); ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <?php if (!empty($_SESSION['bareos']['commands']['delete']['permission'])) : ?>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+   <?php endif; ?>
+</ul>
+<br />
+
+<div class="alert alert-success">
+   <span class="glyphicon glyphicon-ok"></span>
+   <?php echo sprintf($t('Backup %s created.'), '<strong>' . $this->escapeHtml($this->job) . '</strong>'); ?>
+</div>
+
+<?php if (!empty($this->director_error)) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $t('The files were written, but reloading the Director failed:'); ?>
+<?php echo $this->escapeHtml($this->director_error); ?>
+
+<?php echo $t('Run "reload" in bconsole (or restart bareos-dir) to activate the new backup.'); ?></div>
+<?php endif; ?>
+
+<?php if (!empty($this->run)) : ?>
+   <?php if (!empty($this->run['jobid'])) : ?>
+   <div class="alert alert-info"><?php echo $t('Full backup started:'); ?>
+      <a href="<?php echo $this->url('job', array('action' => 'details', 'id' => $this->run['jobid'])); ?>">JobId <?php echo (int)$this->run['jobid']; ?></a>
+   </div>
+   <?php else : ?>
+   <div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $t('Could not start the backup:'); ?>
+<?php echo $this->escapeHtml($this->run['output']); ?></div>
+   <?php endif; ?>
+<?php endif; ?>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Files created'); ?></h3></div>
+<div class="panel-body">
+   <pre style="max-height:480px;overflow:auto"><?php echo $this->escapeHtml($r['preview']); ?></pre>
+   <?php if (isset($this->reload) && trim($this->reload) !== '') : ?>
+   <p><strong><?php echo $t('Reload output:'); ?></strong></p>
+   <pre><?php echo $this->escapeHtml($this->reload); ?></pre>
+   <?php endif; ?>
+</div>
+<div class="panel-footer text-right">
+   <a class="btn btn-default" href="<?php echo $this->url('job', array('action' => 'index')); ?>"><?php echo $t('View jobs'); ?></a>
+   <a class="btn btn-default" href="<?php echo $this->url('job', array('action' => 'run')); ?>"><?php echo $t('Run a job'); ?></a>
+   <a class="btn btn-primary" href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('Create another backup'); ?></a>
+</div>
+</div>

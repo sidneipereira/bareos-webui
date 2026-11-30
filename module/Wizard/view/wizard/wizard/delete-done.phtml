@@ -1,0 +1,77 @@
+<?php
+$this->headTitle($this->translate('Delete backup', 'wizard'));
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+$e = function ($s) {
+    return $this->escapeHtml($s);
+};
+$fileStatus = array(
+    'removed' => 'removed from disk',
+    'not-found' => 'file not found on this server (kept as is)',
+    'in-catalog' => 'still in the catalog, file kept',
+    'permission-denied' => 'permission denied, file kept',
+);
+$poolStatus = array(
+    'deleted' => 'deleted',
+    'has-volumes' => 'kept, it still has volumes',
+    'still-configured' => 'kept, it is still configured',
+    'not-deleted' => 'could not be deleted',
+    'unknown' => 'could not be checked',
+);
+?>
+<ul class="nav nav-tabs">
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'storage')); ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <li class="active"><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+</ul>
+<br />
+
+<?php if (empty($this->config_error) && empty($this->volume_error) && empty($this->director_error)) : ?>
+<div class="alert alert-success">
+   <span class="glyphicon glyphicon-ok"></span>
+   <?php echo sprintf($this->result_mode === 'data' ? $t('Job %s and its data were deleted.') : $t('Job %s was deleted.'), '<strong>' . $e($this->job) . '</strong>'); ?>
+</div>
+<?php endif; ?>
+
+<?php foreach (array('director_error', 'volume_error', 'config_error') as $k) : ?>
+   <?php if (!empty($this->$k)) : ?>
+   <div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $e($this->$k); ?></div>
+   <?php endif; ?>
+<?php endforeach; ?>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Summary'); ?></h3></div>
+<div class="panel-body">
+   <?php if ($this->config_files) : ?>
+   <p><strong><?php echo $t('Configuration files removed:'); ?></strong></p>
+   <ul><?php foreach ($this->config_files as $f) : ?><li><code><?php echo $e($f); ?></code></li><?php endforeach; ?></ul>
+   <?php endif; ?>
+
+   <?php if ($this->volume_files) : ?>
+   <p><strong><?php echo $t('Volume files:'); ?></strong></p>
+   <ul><?php foreach ($this->volume_files as $v => $s) : ?><li><code><?php echo $e($v); ?></code>: <?php echo $t(isset($fileStatus[$s]) ? $fileStatus[$s] : $s); ?></li><?php endforeach; ?></ul>
+   <?php endif; ?>
+
+   <?php if ($this->pool_record) : ?>
+   <p><strong><?php echo $t('Pool in the catalog:'); ?></strong>
+      <code><?php echo $e($this->pool_record['name']); ?></code>:
+      <?php echo $t(isset($poolStatus[$this->pool_record['status']]) ? $poolStatus[$this->pool_record['status']] : $this->pool_record['status']); ?></p>
+   <?php endif; ?>
+
+   <?php if ($this->log) : ?>
+   <p><strong><?php echo $t('Director commands:'); ?></strong></p>
+   <pre style="max-height:360px;overflow:auto"><?php foreach ($this->log as $l) { echo $e('* ' . $l['cmd'] . "\n" . $l['out'] . "\n\n"); } ?></pre>
+   <?php endif; ?>
+
+   <?php if (isset($this->reload) && trim($this->reload) !== '') : ?>
+   <p><strong><?php echo $t('Reload output:'); ?></strong></p>
+   <pre><?php echo $e($this->reload); ?></pre>
+   <?php endif; ?>
+</div>
+<div class="panel-footer text-right">
+   <a class="btn btn-default" href="<?php echo $this->url('job', array('action' => 'index')); ?>"><?php echo $t('View jobs'); ?></a>
+   <a class="btn btn-primary" href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete another backup'); ?></a>
+</div>
+</div>

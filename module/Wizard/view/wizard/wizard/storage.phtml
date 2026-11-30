@@ -1,0 +1,173 @@
+<?php
+$this->headTitle($this->translate('Backup locations', 'wizard'));
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+$e = function ($s) {
+    return $this->escapeHtml($s);
+};
+$size = function ($b) {
+    if ($b === null || $b === false) {
+        return '—';
+    }
+    $u = array('B', 'KB', 'MB', 'GB', 'TB', 'PB');
+    $i = 0;
+    $b = (float)$b;
+    while ($b >= 1024 && $i < 5) {
+        $b /= 1024;
+        $i++;
+    }
+    return number_format($b, $i ? 1 : 0, ',', '.') . ' ' . $u[$i];
+};
+$post = $this->post ?: array();
+$url = $this->url('wizard', array('action' => 'storage'));
+$canDelete = !empty($_SESSION['bareos']['commands']['delete']['permission']);
+?>
+<ul class="nav nav-tabs">
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li class="active"><a href="<?php echo $url; ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <?php if ($canDelete) : ?>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+   <?php endif; ?>
+</ul>
+<br />
+
+<?php if ($this->message) : ?>
+<div class="alert alert-success"><span class="glyphicon glyphicon-ok"></span> <?php echo $e($this->message); ?>
+   <?php if ($this->restart && $this->restart['ok']) : ?><br><small><?php echo $t('Storage Daemon restarted.'); ?></small><?php endif; ?>
+</div>
+<?php endif; ?>
+<?php if ($this->error) : ?>
+<div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $e($this->error); ?></div>
+<?php endif; ?>
+<?php if (!empty($this->director_error) && $this->director_error !== $this->error) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $e($this->director_error); ?></div>
+<?php endif; ?>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Where backups are saved'); ?></h3></div>
+<div class="table-responsive">
+<table class="table table-hover" style="margin-bottom:0">
+   <thead class="bg-primary"><tr>
+      <th><?php echo $t('Location'); ?></th>
+      <th><?php echo $t('Directory'); ?></th>
+      <th><?php echo $t('File system'); ?></th>
+      <th style="min-width:180px"><?php echo $t('Disk space'); ?></th>
+      <th><?php echo $t('Backups stored'); ?></th>
+      <th><?php echo $t('Used by'); ?></th>
+      <?php if ($this->can_manage) : ?><th></th><?php endif; ?>
+   </tr></thead>
+   <tbody>
+   <?php foreach ($this->storages as $s) :
+       $st = isset($this->stats[$s['media_type']]) ? $this->stats[$s['media_type']] : array('count' => 0, 'bytes' => 0);
+       $total = $s['total'] ?? null;
+       $free = $s['free'] ?? null;
+       $pct = ($total && $free !== null) ? round(100 * ($total - $free) / $total) : null;
+       $bar = $pct === null ? '' : ($pct >= 90 ? 'progress-bar-danger' : ($pct >= 75 ? 'progress-bar-warning' : 'progress-bar-success'));
+   ?>
+      <tr>
+         <td>
+            <strong><?php echo $e($s['name']); ?></strong>
+            <?php if (!empty($s['description'])) : ?><br><small class="text-muted"><?php echo $e($s['description']); ?></small><?php endif; ?>
+            <br><small class="text-muted">Media Type: <?php echo $e($s['media_type']); ?></small>
+         </td>
+         <td>
+            <?php if ($s['path'] === null) : ?>
+               <span class="text-muted"><?php echo $t('not a directory (tape or other device)'); ?></span>
+            <?php else : ?>
+               <code><?php echo $e($s['path']); ?></code><br>
+               <?php if (empty($s['exists'])) : ?>
+                  <span class="label label-danger"><?php echo $t('does not exist'); ?></span>
+               <?php elseif (empty($s['writable'])) : ?>
+                  <span class="label label-warning"><?php echo $t('bareos cannot write'); ?></span>
+               <?php else : ?>
+                  <span class="label label-success"><?php echo $t('OK'); ?></span>
+               <?php endif; ?>
+            <?php endif; ?>
+         </td>
+         <td>
+            <?php if (!empty($s['mount'])) : ?>
+               <strong><?php echo $e($s['mount']['fstype']); ?></strong><br>
+               <small class="text-muted"><?php echo $e($s['mount']['source']); ?><br><?php echo sprintf($t('mounted on %s'), $e($s['mount']['target'])); ?></small>
+            <?php endif; ?>
+         </td>
+         <td>
+            <?php if ($pct !== null) : ?>
+               <div class="progress" style="margin-bottom:4px"><div class="progress-bar <?php echo $bar; ?>" style="width:<?php echo (int)$pct; ?>%"><?php echo (int)$pct; ?>%</div></div>
+               <small><?php echo sprintf($t('%s free of %s'), $size($free), $size($total)); ?></small>
+            <?php else : ?>—<?php endif; ?>
+         </td>
+         <td><?php echo sprintf($t('%s volume(s)'), (int)$st['count']); ?><br><small class="text-muted"><?php echo $size($st['bytes']); ?></small></td>
+         <td><small><?php echo $s['used_by'] ? $e(implode(', ', $s['used_by'])) : '<span class="text-muted">' . $t('nothing configured') . '</span>'; ?></small></td>
+         <?php if ($this->can_manage) : ?>
+         <td class="text-right">
+            <?php if ($s['managed'] && !$s['used_by'] && !$st['count']) : ?>
+            <form method="post" action="<?php echo $url; ?>" style="display:inline" onsubmit="return submitActionPostForm(this)"
+                  data-confirmation="<?php echo $this->escapeHtmlAttr(sprintf($this->translate('Remove location %s? The Storage Daemon will be restarted. Files in the directory are kept.', 'wizard'), $s['name'])); ?>">
+               <input type="hidden" name="action" value="delete">
+               <input type="hidden" name="name" value="<?php echo $this->escapeHtmlAttr($s['name']); ?>">
+               <button type="submit" class="btn btn-default btn-xs" title="<?php echo $this->escapeHtmlAttr($this->translate('Remove location', 'wizard')); ?>"><span class="glyphicon glyphicon-trash"></span></button>
+            </form>
+            <?php elseif (!$s['managed']) : ?>
+               <small class="text-muted"><?php echo $t('custom'); ?></small>
+            <?php else : ?>
+               <small class="text-muted" title="<?php echo $this->escapeHtmlAttr($this->translate('Only locations without volumes and not used by any job can be removed.', 'wizard')); ?>"><?php echo $t('in use'); ?></small>
+            <?php endif; ?>
+         </td>
+         <?php endif; ?>
+      </tr>
+   <?php endforeach; ?>
+   </tbody>
+</table>
+</div>
+</div>
+
+<?php if ($this->can_manage) : ?>
+<div class="row">
+<div class="col-md-7">
+<form method="post" action="<?php echo $url; ?>" onsubmit="return submitActionPostForm(this)"
+      data-confirmation="<?php echo $this->escapeHtmlAttr($this->translate('Create the location? The Storage Daemon will be restarted (no backup may be running).', 'wizard')); ?>">
+<input type="hidden" name="action" value="create">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('New backup location'); ?></h3></div>
+<div class="panel-body">
+   <div class="row">
+      <div class="col-md-5 form-group">
+         <label for="s-name"><?php echo $t('Name'); ?></label>
+         <input class="form-control" id="s-name" name="name" value="<?php echo $this->escapeHtmlAttr($post['name'] ?? ''); ?>" required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" maxlength="60" placeholder="<?php echo $this->escapeHtmlAttr($this->translate('e.g. nfs-finance', 'wizard')); ?>">
+         <p class="help-block"><?php echo $t('No spaces. It appears in the "Where to save" list of the wizard.'); ?></p>
+      </div>
+      <div class="col-md-7 form-group">
+         <label for="s-path"><?php echo $t('Directory'); ?></label>
+         <input class="form-control" id="s-path" name="path" value="<?php echo $this->escapeHtmlAttr($post['path'] ?? ''); ?>" required placeholder="/backup/bareos/financeiro">
+         <div class="checkbox"><label><input type="checkbox" name="create_dir" value="1"<?php echo (empty($post) || !empty($post['create_dir'])) ? ' checked' : ''; ?>> <?php echo $t('Create the directory if it does not exist'); ?></label></div>
+      </div>
+   </div>
+   <div class="form-group">
+      <label for="s-desc"><?php echo $t('Description (optional)'); ?></label>
+      <input class="form-control" id="s-desc" name="description" value="<?php echo $this->escapeHtmlAttr($post['description'] ?? ''); ?>">
+   </div>
+</div>
+<div class="panel-footer text-right">
+   <button type="submit" class="btn btn-primary"><span class="glyphicon glyphicon-hdd"></span> <?php echo $t('Create location'); ?></button>
+</div>
+</div>
+</form>
+</div>
+<div class="col-md-5">
+<div class="panel panel-info">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('How it works'); ?></h3></div>
+<div class="panel-body">
+   <ul style="padding-left:18px;margin:0">
+      <li><?php echo $t('Each location is a directory where the Storage Daemon writes the volumes (files) of the backups.'); ?></li>
+      <li><?php echo $t('To use another NFS share or disk, mount it on the server first (for example in /etc/fstab), then create a location pointing to a directory inside it.'); ?></li>
+      <li><?php echo $t('The directory must be writable by the user bareos. Inside an NFS share that already works, sub-directories can be created here.'); ?></li>
+      <li><?php echo $t('Creating or removing a location restarts the Storage Daemon, so it is only allowed when no backup is running.'); ?></li>
+      <li><?php echo $t('Choose the location of each backup in the wizard, step "Destination".'); ?></li>
+   </ul>
+</div>
+</div>
+</div>
+</div>
+<?php endif; ?>

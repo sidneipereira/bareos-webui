@@ -1,0 +1,152 @@
+<?php
+$this->headTitle($this->translate('Users', 'wizard'));
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+$e = function ($s) {
+    return $this->escapeHtml($s);
+};
+$post = $this->post ?: array();
+$levels = array(
+    'view' => array('View', 'Sees jobs, clients, schedules, volumes and logs. Cannot run, restore, create or delete anything.', 'label-default'),
+    'create' => array('View + create', 'Also runs jobs, restores files and creates backups and clients with the wizard.', 'label-primary'),
+    'delete' => array('View + create + delete', 'Also deletes backups (job and data) and manages users.', 'label-danger'),
+);
+$levelOptions = function ($current) use ($levels, $t) {
+    $html = '';
+    foreach ($levels as $k => $l) {
+        $html .= '<option value="' . $k . '"' . ($k === $current ? ' selected' : '') . '>' . $t($l[0]) . '</option>';
+    }
+    return $html;
+};
+$url = $this->url('wizard', array('action' => 'users'));
+?>
+
+<?php if ($this->error) : ?>
+<div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $e($this->error); ?></div>
+<?php endif; ?>
+<?php if ($this->message) : ?>
+<div class="alert alert-success"><span class="glyphicon glyphicon-ok"></span> <?php echo $e($this->message); ?></div>
+<?php endif; ?>
+<?php if (!empty($this->director_error)) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $e($this->director_error); ?></div>
+<?php endif; ?>
+
+<div class="row">
+<div class="col-md-8">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Users'); ?></h3></div>
+<table class="table table-hover" style="margin-bottom:0">
+   <thead class="bg-primary"><tr>
+      <th><?php echo $t('Name'); ?></th>
+      <th><?php echo $t('Level'); ?></th>
+      <th class="text-right"><?php echo $t('Actions'); ?></th>
+   </tr></thead>
+   <tbody>
+   <?php foreach ($this->users as $i => $u) : $isMe = $u['name'] === $this->me; ?>
+      <tr>
+         <td>
+            <strong><?php echo $e($u['name']); ?></strong>
+            <?php if ($isMe) : ?><span class="label label-info"><?php echo $t('you'); ?></span><?php endif; ?>
+            <?php if ($u['description']) : ?><br><small class="text-muted"><?php echo $e($u['description']); ?></small><?php endif; ?>
+         </td>
+         <td>
+            <?php if ($u['level']) : ?>
+               <span class="label <?php echo $levels[$u['level']][2]; ?>"><?php echo $t($levels[$u['level']][0]); ?></span>
+            <?php else : ?>
+               <span class="label label-warning"><?php echo $t('Custom'); ?></span>
+               <small class="text-muted"><?php echo $e($u['profiles'] ? implode(', ', $u['profiles']) : $this->translate('own ACL', 'wizard')); ?></small>
+            <?php endif; ?>
+         </td>
+         <td class="text-right" style="white-space:nowrap">
+         <?php if (!$u['managed']) : ?>
+            <small class="text-muted"><?php echo $t('Not managed here'); ?></small>
+         <?php else : ?>
+            <?php if (!$isMe) : ?>
+            <form method="post" action="<?php echo $url; ?>" class="form-inline" style="display:inline" onsubmit="return submitActionPostForm(this)">
+               <input type="hidden" name="action" value="level">
+               <input type="hidden" name="name" value="<?php echo $this->escapeHtmlAttr($u['name']); ?>">
+               <select name="level" class="form-control input-sm"><?php echo $levelOptions($u['level']); ?></select>
+               <button type="submit" class="btn btn-default btn-sm"><?php echo $t('Change level'); ?></button>
+            </form>
+            <?php endif; ?>
+            <button type="button" class="btn btn-default btn-sm" onclick="var r=document.getElementById('pw-<?php echo $i; ?>'); r.style.display = r.style.display ? '' : 'none';">
+               <span class="glyphicon glyphicon-lock"></span> <?php echo $t('Password'); ?>
+            </button>
+            <?php if (!$isMe) : ?>
+            <form method="post" action="<?php echo $url; ?>" style="display:inline" onsubmit="return submitActionPostForm(this)"
+                  data-confirmation="<?php echo $this->escapeHtmlAttr(sprintf($this->translate('Delete user %s? They will no longer be able to log in.', 'wizard'), $u['name'])); ?>">
+               <input type="hidden" name="action" value="delete">
+               <input type="hidden" name="name" value="<?php echo $this->escapeHtmlAttr($u['name']); ?>">
+               <button type="submit" class="btn btn-danger btn-sm" title="<?php echo $this->escapeHtmlAttr($this->translate('Delete', 'wizard')); ?>"><span class="glyphicon glyphicon-trash"></span></button>
+            </form>
+            <?php endif; ?>
+         <?php endif; ?>
+         </td>
+      </tr>
+      <?php if ($u['managed']) : ?>
+      <tr id="pw-<?php echo $i; ?>" style="display:none">
+         <td colspan="3" class="active">
+            <form method="post" action="<?php echo $url; ?>" class="form-inline" onsubmit="return submitActionPostForm(this)">
+               <input type="hidden" name="action" value="password">
+               <input type="hidden" name="name" value="<?php echo $this->escapeHtmlAttr($u['name']); ?>">
+               <label><?php echo sprintf($t('New password for %s:'), $e($u['name'])); ?></label>
+               <input type="password" name="password" class="form-control input-sm" autocomplete="new-password" required minlength="8">
+               <input type="password" name="password2" class="form-control input-sm" autocomplete="new-password" required placeholder="<?php echo $this->escapeHtmlAttr($this->translate('Repeat', 'wizard')); ?>">
+               <button type="submit" class="btn btn-primary btn-sm"><?php echo $t('Save password'); ?></button>
+            </form>
+         </td>
+      </tr>
+      <?php endif; ?>
+   <?php endforeach; ?>
+   </tbody>
+</table>
+</div>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Levels'); ?></h3></div>
+<table class="table" style="margin-bottom:0">
+   <?php foreach ($levels as $k => $l) : ?>
+   <tr><td style="white-space:nowrap"><span class="label <?php echo $l[2]; ?>"><?php echo $t($l[0]); ?></span></td><td><?php echo $t($l[1]); ?></td></tr>
+   <?php endforeach; ?>
+</table>
+<div class="panel-footer"><small class="text-muted"><?php echo $t('Changes take effect immediately; a user who is logged in should log out and in again to see the menus that match the new level.'); ?></small></div>
+</div>
+</div>
+
+<div class="col-md-4">
+<form method="post" action="<?php echo $url; ?>" onsubmit="return submitActionPostForm(this)">
+<input type="hidden" name="action" value="create">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('New user'); ?></h3></div>
+<div class="panel-body">
+   <div class="form-group">
+      <label for="u-name"><?php echo $t('Name'); ?></label>
+      <input class="form-control" id="u-name" name="name" value="<?php echo $this->escapeHtmlAttr($post['name'] ?? ''); ?>" required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" autocomplete="off">
+      <p class="help-block"><?php echo $t('No spaces. Letters, digits, dot, hyphen and underscore.'); ?></p>
+   </div>
+   <div class="form-group">
+      <label for="u-level"><?php echo $t('Level'); ?></label>
+      <select class="form-control" id="u-level" name="level"><?php echo $levelOptions($post['level'] ?? 'view'); ?></select>
+   </div>
+   <div class="form-group">
+      <label for="u-pw"><?php echo $t('Password'); ?></label>
+      <input class="form-control" type="password" id="u-pw" name="password" required minlength="8" autocomplete="new-password">
+      <p class="help-block"><?php echo $t('8 to 128 characters, without quotes, spaces, ; @ or \\.'); ?></p>
+   </div>
+   <div class="form-group">
+      <label for="u-pw2"><?php echo $t('Repeat the password'); ?></label>
+      <input class="form-control" type="password" id="u-pw2" name="password2" required minlength="8" autocomplete="new-password">
+   </div>
+   <div class="form-group">
+      <label for="u-desc"><?php echo $t('Description (optional)'); ?></label>
+      <input class="form-control" id="u-desc" name="description" value="<?php echo $this->escapeHtmlAttr($post['description'] ?? ''); ?>">
+   </div>
+</div>
+<div class="panel-footer text-right">
+   <button type="submit" class="btn btn-primary"><span class="glyphicon glyphicon-user"></span> <?php echo $t('Create user'); ?></button>
+</div>
+</div>
+</form>
+</div>
+</div>

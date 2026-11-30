@@ -1,0 +1,5 @@
+<?php $this->headTitle($this->translate('Wizard', 'wizard')); ?>
+<?php echo $this->ACLAlert($this->invalid_commands); ?>
+<div class="alert alert-info">
+   <?php echo $this->escapeHtml($this->translate('The wizard needs the commands above. Adjust the Command ACL of your user profile (for example /etc/bareos/bareos-dir.d/profile/webui-admin.conf) and log in again.', 'wizard')); ?>
+</div>

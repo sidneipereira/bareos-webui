@@ -1,0 +1,6 @@
+# dist/ is versioned: it holds only the latest release tarball (see tools/build-release.sh)
+*.bak
+*.orig
+*~
+.idea/
+.vscode/

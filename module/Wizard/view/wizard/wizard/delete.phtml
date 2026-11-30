@@ -1,0 +1,182 @@
+<?php
+$this->headTitle($this->translate('Delete backup', 'wizard'));
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+$e = function ($s) {
+    return $this->escapeHtml($s);
+};
+$size = function ($b) {
+    $u = array('B', 'KB', 'MB', 'GB', 'TB');
+    $i = 0;
+    $b = (float)$b;
+    while ($b >= 1024 && $i < 4) {
+        $b /= 1024;
+        $i++;
+    }
+    return number_format($b, $i ? 2 : 0, ',', '.') . ' ' . $u[$i];
+};
+$post = $this->post ?: array();
+$plan = $this->plan;
+$cfg = $this->config;
+$mode = isset($post['mode']) ? $post['mode'] : 'config';
+$exclusive = array();
+$shared = array();
+if ($plan) {
+    foreach ($plan['volumes'] as $v) {
+        if ($v['exclusive']) {
+            $exclusive[] = $v;
+        } else {
+            $shared[] = $v;
+        }
+    }
+}
+$freed = array_sum(array_map(function ($v) { return $v['bytes']; }, $exclusive));
+?>
+<ul class="nav nav-tabs">
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'storage')); ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <li class="active"><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+</ul>
+<br />
+
+<?php if ($this->error) : ?>
+<div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $e($this->error); ?></div>
+<?php endif; ?>
+<?php if (!empty($this->director_error)) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $e($this->director_error); ?></div>
+<?php endif; ?>
+
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Choose the backup job'); ?></h3></div>
+<div class="panel-body">
+   <form method="get" action="<?php echo $this->url('wizard', array('action' => 'delete')); ?>" class="form-inline">
+      <select class="form-control" name="job" onchange="this.form.submit()">
+         <option value=""><?php echo $t('Select...'); ?></option>
+         <?php foreach ($this->jobs as $j) : ?>
+         <option value="<?php echo $this->escapeHtmlAttr($j); ?>"<?php echo $j === $this->job ? ' selected' : ''; ?>><?php echo $e($j); ?></option>
+         <?php endforeach; ?>
+      </select>
+      <button type="submit" class="btn btn-default"><?php echo $t('Show what will be deleted'); ?></button>
+   </form>
+</div>
+</div>
+
+<?php if ($this->job) : ?>
+
+<?php if ($this->config_error) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $e($this->config_error); ?></div>
+<?php endif; ?>
+
+<?php if ($cfg && $plan) : ?>
+<form method="post" action="<?php echo $this->url('wizard', array('action' => 'delete')); ?>" onsubmit="return submitActionPostForm(this)">
+<input type="hidden" name="step" value="apply">
+<input type="hidden" name="job" value="<?php echo $this->escapeHtmlAttr($this->job); ?>">
+
+<div class="row">
+<div class="col-md-6">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Configuration'); ?></h3></div>
+<div class="panel-body">
+   <p><?php echo $t('Job file:'); ?> <code><?php echo $e($cfg['job_file']); ?></code></p>
+   <?php foreach (array('fileset' => array('FileSet', 'remove_fileset'), 'schedule' => array('Schedule', 'remove_schedule')) as $type => $info) : $r = $cfg[$type]; ?>
+      <?php if ($r['name'] === null) : ?>
+         <p class="text-muted"><?php echo $e($info[0]); ?>: <?php echo $cfg['jobdefs'] ? sprintf($t('inherited from JobDefs %s (kept).'), $e($cfg['jobdefs'])) : $t('none'); ?></p>
+      <?php elseif ($r['removable']) : ?>
+         <div class="checkbox"><label>
+            <input type="checkbox" name="<?php echo $info[1]; ?>" value="1"<?php echo (empty($post) || !empty($post[$info[1]])) ? ' checked' : ''; ?>>
+            <?php echo sprintf($t('Also delete %s %s (not used by any other job)'), $e($info[0]), '<strong>' . $e($r['name']) . '</strong>'); ?>
+         </label></div>
+      <?php elseif ($r['used_by']) : ?>
+         <p class="text-muted"><?php echo $e($info[0]); ?> <strong><?php echo $e($r['name']); ?></strong>: <?php echo sprintf($t('kept, also used by %s.'), $e(implode(', ', $r['used_by']))); ?></p>
+      <?php else : ?>
+         <p class="text-muted"><?php echo $e($info[0]); ?> <strong><?php echo $e($r['name']); ?></strong>: <?php echo $t('kept (it is not in a file of its own).'); ?></p>
+      <?php endif; ?>
+   <?php endforeach; ?>
+   <?php $p = isset($cfg['pool']) ? $cfg['pool'] : null; if ($p && $p['name'] !== null) : ?>
+      <?php if ($p['removable']) : ?>
+         <p>Pool <strong><?php echo $e($p['name']); ?></strong>: <?php echo $t('used only by this job. It is deleted together with the data; with "Only the job" it is kept, because it still holds the backups.'); ?></p>
+      <?php elseif ($p['used_by']) : ?>
+         <p class="text-muted">Pool <strong><?php echo $e($p['name']); ?></strong>: <?php echo sprintf($t('kept, also used by %s.'), $e(implode(', ', $p['used_by']))); ?></p>
+      <?php endif; ?>
+   <?php endif; ?>
+</div>
+</div>
+</div>
+
+<div class="col-md-6">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Backups already made'); ?></h3></div>
+<div class="panel-body">
+   <?php if (!$plan['jobs']) : ?>
+      <p><?php echo $t('This job has no runs in the catalog.'); ?></p>
+   <?php else : ?>
+      <p><?php echo sprintf($t('%s run(s) in the catalog, %s in total.'), count($plan['jobs']), $size($plan['bytes'])); ?></p>
+      <table class="table table-condensed">
+         <thead><tr><th><?php echo $t('Volume'); ?></th><th><?php echo $t('Size'); ?></th><th><?php echo $t('Shared with'); ?></th></tr></thead>
+         <tbody>
+         <?php foreach ($plan['volumes'] as $v) : ?>
+            <tr>
+               <td><code><?php echo $e($v['name']); ?></code></td>
+               <td><?php echo $size($v['bytes']); ?></td>
+               <td><?php echo $v['exclusive'] ? '<span class="label label-success">' . $t('only this job') . '</span>' : $e(implode(', ', $v['others'])); ?></td>
+            </tr>
+         <?php endforeach; ?>
+         </tbody>
+      </table>
+   <?php endif; ?>
+   <?php if ($plan['running']) : ?>
+      <div class="alert alert-warning"><?php echo sprintf($t('Jobs are still running or waiting (JobId %s). Try again when they finish.'), $e(implode(', ', $plan['running']))); ?></div>
+   <?php endif; ?>
+</div>
+</div>
+</div>
+</div>
+
+<div class="panel panel-danger">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('What do you want to delete?'); ?></h3></div>
+<div class="panel-body">
+   <div class="radio">
+      <label>
+         <input type="radio" name="mode" value="config"<?php echo $mode !== 'data' ? ' checked' : ''; ?>>
+         <strong><?php echo $t('Only the job'); ?></strong> &mdash;
+         <?php echo $t('the job stops running. Backups already made stay available for restore until their retention expires.'); ?>
+      </label>
+   </div>
+   <div class="radio<?php echo $this->data_acl_missing ? ' disabled' : ''; ?>">
+      <label>
+         <input type="radio" name="mode" value="data"<?php echo $mode === 'data' ? ' checked' : ''; ?><?php echo $this->data_acl_missing ? ' disabled' : ''; ?>>
+         <strong><?php echo $t('The job and its data'); ?></strong> &mdash;
+         <?php echo $t('also deletes the backups already made. This cannot be undone.'); ?>
+      </label>
+      <?php if ($this->data_acl_missing) : ?>
+         <p class="help-block"><?php echo sprintf($t('Not available: your user is not allowed to run %s (Command ACL of the profile).'), $e($this->data_acl_missing)); ?></p>
+      <?php else : ?>
+         <ul class="help-block">
+            <?php if ($exclusive) : ?>
+            <li><?php echo sprintf($t('Volumes used only by this job are deleted and their files removed from disk: %s (%s freed).'), $e(implode(', ', array_map(function ($v) { return $v['name']; }, $exclusive))), $size($freed)); ?></li>
+            <?php endif; ?>
+            <?php if ($shared) : ?>
+            <li><?php echo sprintf($t('Volumes shared with other jobs are kept: %s. This job\'s runs are removed from the catalog (no restore possible), but the space is only freed when the volume is recycled.'), $e(implode(', ', array_map(function ($v) { return $v['name']; }, $shared)))); ?></li>
+            <?php endif; ?>
+            <?php if (!$plan['volumes']) : ?>
+            <li><?php echo $t('No volume holds data of this job; only catalog records are deleted.'); ?></li>
+            <?php endif; ?>
+         </ul>
+      <?php endif; ?>
+   </div>
+   <div class="form-group" style="max-width:420px">
+      <label for="confirm"><?php echo sprintf($t('To confirm, type the job name (%s):'), $e($this->job)); ?></label>
+      <input class="form-control" id="confirm" name="confirm" autocomplete="off" required>
+   </div>
+</div>
+<div class="panel-footer text-right">
+   <a class="btn btn-default" href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Cancel'); ?></a>
+   <button type="submit" class="btn btn-danger"<?php echo $plan['running'] ? ' disabled' : ''; ?>><span class="glyphicon glyphicon-trash"></span> <?php echo $t('Delete'); ?></button>
+</div>
+</div>
+</form>
+<?php endif; ?>
+
+<?php endif; ?>

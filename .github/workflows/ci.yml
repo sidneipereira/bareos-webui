@@ -1,0 +1,71 @@
+# PHP lint (8.1 and 8.3), shellcheck, translations, the sandbox tests and the
+# database dumps against real MariaDB/PostgreSQL. Each sandbox test runs in its
+# own throw-away container (it writes to /etc, /usr/sbin and creates a "bareos"
+# user), like tests/run.sh does with Docker locally.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        php: ["8.1", "8.3"]
+    container: php:${{ matrix.php }}-cli
+    steps:
+      - uses: actions/checkout@v4
+      - name: php -l
+        run: |
+          find . -path ./dist -prune -o \( -name '*.php' -o -name '*.phtml' -o -name bareos-webui-confwriter \) -print \
+            | xargs -n1 php -l | grep -v '^No syntax errors' > lint.log || true
+          cat lint.log
+          ! grep -q . lint.log
+
+  shell:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: for f in install.sh helper/bareos-webui-restart-sd tools/*.sh tests/*.sh; do sh -n "$f"; done
+      - run: shellcheck -S error install.sh helper/bareos-webui-restart-sd tools/*.sh
+
+  translations:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gettext >/dev/null
+      - run: |
+          msgfmt --check -o /tmp/pt_BR.mo module/Wizard/language/pt_BR.po
+          cmp -s /tmp/pt_BR.mo module/Wizard/language/pt_BR.mo || echo "::warning::pt_BR.mo is not up to date with pt_BR.po"
+      - run: python3 tests/i18n_check.py .
+
+  sandbox:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [test_helper, test_delete, test_users, test_storage, test_database, views]
+    steps:
+      - uses: actions/checkout@v4
+      - name: ${{ matrix.test }}
+        run: |
+          sh tests/run.sh ${{ matrix.test }} 2>&1 | tee tests.log
+          # The helper tests print expected refusals; only PHP warnings/errors fail the job.
+          ! grep -nE '(Warning|Fatal error|Deprecated|Parse error):|Uncaught|XSS!|^FAIL' tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-${{ matrix.test }}
+          path: tests.log
+
+  database-dump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: dumps and restores against MariaDB 11 and PostgreSQL 17
+        run: |
+          sh tests/test_database_dump.sh 2>&1 | tee dump.log
+          ! grep -n 'FAIL' dump.log
+          grep -q '^um,dois$' dump.log && grep -q '^café,pão$' dump.log

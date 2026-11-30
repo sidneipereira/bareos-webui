@@ -1,0 +1,123 @@
+<?php
+$this->headTitle($this->translate('New client', 'wizard'));
+$post = $this->post ?: array();
+$t = function ($s) {
+    return $this->escapeHtml($this->translate($s, 'wizard'));
+};
+$val = function ($key, $default = '') use ($post) {
+    return $this->escapeHtmlAttr(isset($post[$key]) ? $post[$key] : $default);
+};
+$c = $this->created;
+$dirName = $c ? $this->escapeHtml($c['director'] ?: 'bareos-dir') : '';
+?>
+<ul class="nav nav-tabs">
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'index')); ?>"><?php echo $t('New backup'); ?></a></li>
+   <li class="active"><a href="<?php echo $this->url('wizard', array('action' => 'client')); ?>"><?php echo $t('New client'); ?></a></li>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'storage')); ?>"><?php echo $t('Backup locations'); ?></a></li>
+   <?php if (!empty($_SESSION['bareos']['commands']['delete']['permission'])) : ?>
+   <li><a href="<?php echo $this->url('wizard', array('action' => 'delete')); ?>"><?php echo $t('Delete backup'); ?></a></li>
+   <?php endif; ?>
+</ul>
+<br />
+
+<?php if ($this->error) : ?>
+<div class="alert alert-danger" style="white-space:pre-wrap"><?php echo $this->escapeHtml($this->error); ?></div>
+<?php endif; ?>
+<?php if (!empty($this->director_error)) : ?>
+<div class="alert alert-warning" style="white-space:pre-wrap"><?php echo $this->escapeHtml($this->director_error); ?></div>
+<?php endif; ?>
+
+<?php if ($c) : ?>
+<div class="panel panel-success">
+<div class="panel-heading"><h3 class="panel-title"><?php echo sprintf($t('Client %s added to the Director'), $this->escapeHtml($c['name'])); ?></h3></div>
+<div class="panel-body">
+   <p><strong><?php echo $t('The client machine still needs to be configured.'); ?></strong>
+      <?php echo $t('Install bareos-filedaemon on it, create the file below and restart the service:'); ?></p>
+   <ul>
+      <li>Linux: <code>/etc/bareos/bareos-fd.d/director/<?php echo $dirName; ?>.conf</code> &rarr; <code>systemctl restart bareos-fd</code></li>
+      <li>Windows: <code>C:\ProgramData\Bareos\bareos-fd.d\director\<?php echo $dirName; ?>.conf</code> &rarr; <?php echo $t('restart the "Bareos File Backup Service" service'); ?></li>
+   </ul>
+<pre id="fd-snippet">Director {
+  Name = <?php echo $dirName; ?>
+
+  Password = "<?php echo $this->escapeHtml($c['client_password']); ?>"
+}</pre>
+   <button type="button" class="btn btn-default btn-sm" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('fd-snippet').textContent)">
+      <span class="glyphicon glyphicon-copy"></span> <?php echo $t('Copy'); ?>
+   </button>
+   <p class="help-block"><?php echo $t('The password is only shown now. Allow TCP port 9102 on the client from the Bareos server, then use "Test connection" below.'); ?></p>
+</div>
+</div>
+<?php endif; ?>
+
+<?php if ($this->status) : ?>
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo sprintf($t('Status of client %s'), $this->escapeHtml($this->status['client'])); ?></h3></div>
+<div class="panel-body"><pre style="max-height:400px;overflow:auto"><?php echo $this->escapeHtml($this->status['output']); ?></pre></div>
+</div>
+<?php endif; ?>
+
+<div class="row">
+<div class="col-md-7">
+<form method="post" action="<?php echo $this->url('wizard', array('action' => 'client')); ?>" onsubmit="return submitActionPostForm(this)">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Add client (File Daemon)'); ?></h3></div>
+<div class="panel-body">
+   <div class="row">
+      <div class="col-md-6 form-group">
+         <label for="c-name"><?php echo $t('Name'); ?></label>
+         <input class="form-control" id="c-name" name="name" value="<?php echo $val('name'); ?>" placeholder="<?php echo $this->escapeHtmlAttr($this->translate('e.g. web01-fd', 'wizard')); ?>" required>
+         <p class="help-block"><?php echo $t('No spaces. Usually ends with -fd.'); ?></p>
+      </div>
+      <div class="col-md-6 form-group">
+         <label for="c-address"><?php echo $t('Address (IP or hostname)'); ?></label>
+         <input class="form-control" id="c-address" name="address" value="<?php echo $val('address'); ?>" required>
+      </div>
+   </div>
+   <div class="row">
+      <div class="col-md-3 form-group">
+         <label for="c-port"><?php echo $t('Port'); ?></label>
+         <input class="form-control" type="number" min="1" max="65535" id="c-port" name="port" value="<?php echo $val('port', '9102'); ?>">
+      </div>
+      <div class="col-md-9 form-group">
+         <label for="c-password"><?php echo $t('Password (leave empty to generate one)'); ?></label>
+         <input class="form-control" type="password" autocomplete="new-password" id="c-password" name="password">
+      </div>
+   </div>
+   <div class="form-group">
+      <label for="c-description"><?php echo $t('Description (optional)'); ?></label>
+      <input class="form-control" id="c-description" name="description" value="<?php echo $val('description'); ?>">
+   </div>
+</div>
+<div class="panel-footer text-right">
+   <button type="submit" class="btn btn-primary"><?php echo $t('Add client'); ?></button>
+</div>
+</div>
+</form>
+</div>
+
+<div class="col-md-5">
+<div class="panel panel-default">
+<div class="panel-heading"><h3 class="panel-title"><?php echo $t('Configured clients'); ?></h3></div>
+<table class="table table-hover">
+   <thead class="bg-primary"><tr><th><?php echo $t('Name'); ?></th><th class="text-right"><?php echo $t('Actions'); ?></th></tr></thead>
+   <tbody>
+   <?php foreach ($this->clients as $name) : ?>
+      <tr>
+         <td><?php echo $this->escapeHtml($name); ?></td>
+         <td class="text-right">
+            <form method="post" style="display:inline" action="<?php echo $this->url('wizard', array('action' => 'client')); ?>" onsubmit="return submitActionPostForm(this)">
+               <input type="hidden" name="test" value="<?php echo $this->escapeHtmlAttr($name); ?>">
+               <button type="submit" class="btn btn-default btn-xs"><span class="glyphicon glyphicon-transfer"></span> <?php echo $t('Test connection'); ?></button>
+            </form>
+         </td>
+      </tr>
+   <?php endforeach; ?>
+   <?php if (empty($this->clients)) : ?>
+      <tr><td colspan="2"><?php echo $t('No clients found.'); ?></td></tr>
+   <?php endif; ?>
+   </tbody>
+</table>
+</div>
+</div>
+</div>

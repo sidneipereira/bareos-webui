@@ -1,0 +1,1045 @@
+# Brazilian Portuguese translation of the bareos-webui Wizard module.
+# Keys are the English source strings. Terms follow the webui's own pt_BR.po
+# (e.g. Full = "Completo", Differential = "Diferencial").
+# Compile with:  msgfmt -o pt_BR.mo pt_BR.po
+msgid ""
+msgstr ""
+"Project-Id-Version: bareos-webui-wizard 1.5.0\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Wizard"
+msgstr "Assistente"
+
+msgid "New backup"
+msgstr "Novo backup"
+
+msgid "New client"
+msgstr "Novo cliente"
+
+msgid "New backup wizard"
+msgstr "Assistente de novo backup"
+
+msgid "Could not list the Director resources, or no client is configured."
+msgstr "Não foi possível listar os recursos do Director, ou nenhum cliente está cadastrado."
+
+msgid "Add a client"
+msgstr "Cadastre um cliente"
+
+msgid "Identification"
+msgstr "Identificação"
+
+msgid "What to back up"
+msgstr "O que copiar"
+
+msgid "When"
+msgstr "Quando"
+
+msgid "Destination"
+msgstr "Destino"
+
+msgid "Job name"
+msgstr "Nome do job"
+
+msgid "e.g. fileserver-backup"
+msgstr "ex.: servidor-arquivos-backup"
+
+msgid "No spaces. Letters, digits, dot, hyphen and underscore."
+msgstr "Sem espaços. Letras, números, ponto, hífen e sublinhado."
+
+msgid "Client"
+msgstr "Cliente"
+
+msgid "Not in the list?"
+msgstr "Não está na lista?"
+
+msgid "Add the client"
+msgstr "Cadastre o cliente"
+
+msgid "Description (optional)"
+msgstr "Descrição (opcional)"
+
+msgid "Create a new FileSet"
+msgstr "Criar novo FileSet"
+
+msgid "Use an existing FileSet"
+msgstr "Usar FileSet existente"
+
+msgid "FileSet name"
+msgstr "Nome do FileSet"
+
+msgid "Compression"
+msgstr "Compressão"
+
+msgid "LZ4 (fast)"
+msgstr "LZ4 (rápida)"
+
+msgid "GZIP (smaller size)"
+msgstr "GZIP (menor tamanho)"
+
+msgid "None"
+msgstr "Nenhuma"
+
+msgid "Signature"
+msgstr "Assinatura"
+
+msgid "XXH128 (fastest)"
+msgstr "XXH128 (mais rápida)"
+
+msgid "Include (one path per line)"
+msgstr "Incluir (um caminho por linha)"
+
+msgid "Exclude (one path per line)"
+msgstr "Excluir (um caminho por linha)"
+
+msgid "Windows client (uses VSS and ignores letter case)"
+msgstr "Cliente Windows (usa VSS e ignora maiúsculas/minúsculas)"
+
+msgid "Do not cross into other file systems (mount points)"
+msgstr "Não atravessar para outros sistemas de arquivos (pontos de montagem)"
+
+msgid "Create a schedule"
+msgstr "Criar agendamento"
+
+msgid "Use an existing schedule"
+msgstr "Usar agendamento existente"
+
+msgid "Manual only"
+msgstr "Somente manual"
+
+msgid "Schedule"
+msgstr "Agendamento"
+
+msgid "Schedule name"
+msgstr "Nome do agendamento"
+
+msgid "Policy"
+msgstr "Política"
+
+msgid "Full on Sundays + Incremental Monday to Saturday"
+msgstr "Completo aos domingos + Incremental de segunda a sábado"
+
+msgid "Full on the 1st Sunday + Differential on other Sundays + Incremental Mon-Sat"
+msgstr "Completo no 1º domingo + Diferencial nos outros domingos + Incremental de seg. a sáb."
+
+msgid "Full every day"
+msgstr "Completo todos os dias"
+
+msgid "Custom (Run lines)"
+msgstr "Personalizado (linhas Run)"
+
+msgid "Time"
+msgstr "Horário"
+
+msgid "Run lines (one per line)"
+msgstr "Linhas Run (uma por linha)"
+
+msgid "Bareos syntax, for example:"
+msgstr "Sintaxe do Bareos, por exemplo:"
+
+msgid "JobDefs (template, optional)"
+msgstr "JobDefs (modelo, opcional)"
+
+msgid "(none)"
+msgstr "(nenhum)"
+
+msgid "With a JobDefs, Storage, Pool and Messages can be inherited from it."
+msgstr "Com um JobDefs, Storage, Pool e Messages podem ser herdados dele."
+
+msgid "(inherit from JobDefs)"
+msgstr "(herdar do JobDefs)"
+
+msgid "Default level"
+msgstr "Nível padrão"
+
+msgid "Full"
+msgstr "Completo"
+
+msgid "Incremental"
+msgstr "Incremental"
+
+msgid "Differential"
+msgstr "Diferencial"
+
+msgid "Priority"
+msgstr "Prioridade"
+
+msgid "Run a Full backup right after creating it"
+msgstr "Executar um backup Completo logo após criar"
+
+msgid "Back"
+msgstr "Voltar"
+
+msgid "Next"
+msgstr "Avançar"
+
+msgid "Review configuration"
+msgstr "Revisar configuração"
+
+msgid "Enter a valid job name, without spaces."
+msgstr "Informe um nome de job válido, sem espaços."
+
+msgid "Select the client."
+msgstr "Selecione o cliente."
+
+msgid "Enter a valid FileSet name."
+msgstr "Informe um nome de FileSet válido."
+
+msgid "Enter at least one path to include."
+msgstr "Informe ao menos um caminho para incluir."
+
+msgid "Enter a valid schedule name."
+msgstr "Informe um nome de agendamento válido."
+
+msgid "Enter at least one Run line."
+msgstr "Informe ao menos uma linha Run."
+
+msgid "Without JobDefs, select Storage, Pool and Messages."
+msgstr "Sem JobDefs, selecione Storage, Pool e Messages."
+
+msgid "Review new backup"
+msgstr "Revisar novo backup"
+
+msgid "Review:"
+msgstr "Revisar:"
+
+msgid "These resources will be created on the Director. The configuration is validated before it is applied; if there is an error, nothing is changed."
+msgstr "Estes recursos serão criados no Director. A configuração é validada antes de ser aplicada; se houver erro, nada é alterado."
+
+msgid "A Full backup will be started right after creation."
+msgstr "Um backup Completo será iniciado logo após a criação."
+
+msgid "Back and edit"
+msgstr "Voltar e editar"
+
+msgid "Create backup"
+msgstr "Criar backup"
+
+msgid "Backup created"
+msgstr "Backup criado"
+
+#, php-format
+msgid "Backup %s created."
+msgstr "Backup %s criado."
+
+msgid "The files were written, but reloading the Director failed:"
+msgstr "Os arquivos foram gravados, mas houve um erro ao recarregar o Director:"
+
+msgid "Run \"reload\" in bconsole (or restart bareos-dir) to activate the new backup."
+msgstr "Rode \"reload\" no bconsole (ou reinicie o bareos-dir) para ativar o novo backup."
+
+msgid "Full backup started:"
+msgstr "Backup Completo iniciado:"
+
+msgid "Could not start the backup:"
+msgstr "Não foi possível iniciar o backup:"
+
+msgid "Files created"
+msgstr "Arquivos criados"
+
+msgid "Reload output:"
+msgstr "Resposta do reload:"
+
+msgid "View jobs"
+msgstr "Ver jobs"
+
+msgid "Run a job"
+msgstr "Executar um job"
+
+msgid "Create another backup"
+msgstr "Criar outro backup"
+
+#, php-format
+msgid "Client %s added to the Director"
+msgstr "Cliente %s cadastrado no Director"
+
+msgid "The client machine still needs to be configured."
+msgstr "Falta configurar a máquina cliente."
+
+msgid "Install bareos-filedaemon on it, create the file below and restart the service:"
+msgstr "Instale o bareos-filedaemon nela, crie o arquivo abaixo e reinicie o serviço:"
+
+msgid "restart the \"Bareos File Backup Service\" service"
+msgstr "reinicie o serviço \"Bareos File Backup Service\""
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "The password is only shown now. Allow TCP port 9102 on the client from the Bareos server, then use \"Test connection\" below."
+msgstr "A senha só aparece agora. Libere a porta 9102/TCP do cliente para o servidor Bareos e depois use \"Testar conexão\" abaixo."
+
+#, php-format
+msgid "Status of client %s"
+msgstr "Status do cliente %s"
+
+msgid "Add client (File Daemon)"
+msgstr "Cadastrar cliente (File Daemon)"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "e.g. web01-fd"
+msgstr "ex.: srv-web01-fd"
+
+msgid "No spaces. Usually ends with -fd."
+msgstr "Sem espaços. Costuma terminar em -fd."
+
+msgid "Address (IP or hostname)"
+msgstr "Endereço (IP ou hostname)"
+
+msgid "Port"
+msgstr "Porta"
+
+msgid "Password (leave empty to generate one)"
+msgstr "Senha (deixe vazio para gerar)"
+
+msgid "Add client"
+msgstr "Cadastrar cliente"
+
+msgid "Configured clients"
+msgstr "Clientes cadastrados"
+
+msgid "Actions"
+msgstr "Ações"
+
+msgid "Test connection"
+msgstr "Testar conexão"
+
+msgid "No clients found."
+msgstr "Nenhum cliente encontrado."
+
+msgid "The wizard needs the commands above. Adjust the Command ACL of your user profile (for example /etc/bareos/bareos-dir.d/profile/webui-admin.conf) and log in again."
+msgstr "O assistente precisa dos comandos acima. Ajuste o Command ACL do perfil do seu usuário (por exemplo /etc/bareos/bareos-dir.d/profile/webui-admin.conf) e faça login novamente."
+
+msgid "Invalid form data. Please start the wizard again."
+msgstr "Dados do formulário inválidos. Recomece o assistente."
+
+#, php-format
+msgid "A job named \"%s\" already exists."
+msgstr "Já existe um job chamado \"%s\"."
+
+#, php-format
+msgid "A FileSet named \"%s\" already exists. Choose another name or use the existing one."
+msgstr "Já existe um FileSet chamado \"%s\". Escolha outro nome ou use o existente."
+
+#, php-format
+msgid "A schedule named \"%s\" already exists. Choose another name or use the existing one."
+msgstr "Já existe um agendamento chamado \"%s\". Escolha outro nome ou use o existente."
+
+msgid "Error communicating with the Director:"
+msgstr "Erro na comunicação com o Director:"
+
+msgid "Unknown error."
+msgstr "Erro desconhecido."
+
+#, php-format
+msgid "Could not run the helper %s."
+msgstr "Não foi possível executar o helper %s."
+
+#, php-format
+msgid "Helper failed: %s"
+msgstr "Falha no helper: %s"
+
+#, php-format
+msgid "Helper failed: %s\n\nCheck the rule in /etc/sudoers.d/bareos-webui-wizard (see the README)."
+msgstr "Falha no helper: %s\n\nVerifique a regra em /etc/sudoers.d/bareos-webui-wizard (veja o README)."
+
+#, php-format
+msgid "Missing value: %s."
+msgstr "Informe: %s."
+
+#, php-format
+msgid "Invalid %s: \"%s\". Use letters, digits, dot, hyphen or underscore, without spaces."
+msgstr "%s inválido: \"%s\". Use letras, números, ponto, hífen ou sublinhado, sem espaços."
+
+#, php-format
+msgid "%s contains characters that are not allowed (quotes, ; @ or \\)."
+msgstr "%s contém caracteres não permitidos (aspas, ; @ ou \\)."
+
+#, php-format
+msgid "Invalid value for %s: %s"
+msgstr "Valor inválido para %s: %s"
+
+#, php-format
+msgid "Invalid path: \"%s\""
+msgstr "Caminho inválido: \"%s\""
+
+msgid "Invalid address (use an IP address or hostname)."
+msgstr "Endereço inválido (use IP ou hostname)."
+
+msgid "Invalid port."
+msgstr "Porta inválida."
+
+msgid "Invalid password: 8 to 128 characters, without quotes, spaces, ; @ or \\."
+msgstr "Senha inválida: 8 a 128 caracteres, sem aspas, espaços, ; @ ou \\."
+
+msgid "Enter at least one path to include in the backup."
+msgstr "Informe ao menos um caminho para incluir no backup."
+
+msgid "Enter at least one Run line for the custom schedule."
+msgstr "Informe ao menos uma linha Run no agendamento personalizado."
+
+#, php-format
+msgid "Invalid schedule line: \"%s\""
+msgstr "Linha de agendamento inválida: \"%s\""
+
+msgid "Invalid time (use HH:MM)."
+msgstr "Horário inválido (use HH:MM)."
+
+msgid "Priority must be between 1 and 100."
+msgstr "A prioridade deve estar entre 1 e 100."
+
+#, php-format
+msgid "A %s named \"%s\" already exists (%s)."
+msgstr "Já existe um %s chamado \"%s\" (%s)."
+
+#, php-format
+msgid "Permission denied creating %s"
+msgstr "Sem permissão para criar %s"
+
+#, php-format
+msgid "Configuration rejected by bareos-dir -t (nothing was applied):\n%s"
+msgstr "Configuração rejeitada pelo bareos-dir -t (nada foi aplicado):\n%s"
+
+msgid "Nothing to do."
+msgstr "Nada para fazer."
+
+msgid "job name"
+msgstr "Nome do job"
+
+msgid "client name"
+msgstr "Nome do cliente"
+
+msgid "schedule name"
+msgstr "Nome do agendamento"
+
+msgid "client"
+msgstr "cliente"
+
+msgid "job"
+msgstr "job"
+
+msgid "fileset"
+msgstr "FileSet"
+
+msgid "schedule"
+msgstr "agendamento"
+
+msgid "Description"
+msgstr "Descrição"
+
+#, php-format
+msgid "Backup job \"%s\" not found."
+msgstr "Job de backup \"%s\" não encontrado."
+
+msgid "Type the job name exactly to confirm."
+msgstr "Digite exatamente o nome do job para confirmar."
+
+msgid "Could not read the job history from the Director."
+msgstr "Não foi possível ler o histórico do job no Director."
+
+#, php-format
+msgid "Jobs are still running or waiting (JobId %s). Try again when they finish."
+msgstr "Há jobs em execução ou aguardando (JobId %s). Tente de novo quando terminarem."
+
+#, php-format
+msgid "Your user is not allowed to run: %s. Only the job configuration can be deleted."
+msgstr "Seu usuário não tem permissão para executar: %s. Só é possível excluir a configuração do job."
+
+#, php-format
+msgid "The job \"%s\" is not defined in its own file %s, so it cannot be removed here."
+msgstr "O job \"%s\" não está definido em um arquivo próprio (%s), então não pode ser removido por aqui."
+
+#, php-format
+msgid "Permission denied removing %s"
+msgstr "Sem permissão para remover %s"
+
+#, php-format
+msgid "Could not check volume %s in the catalog (bconsole failed)."
+msgstr "Não foi possível verificar o volume %s no catálogo (falha no bconsole)."
+
+msgid "volume"
+msgstr "volume"
+
+msgid "Delete backup"
+msgstr "Excluir backup"
+
+msgid "Choose the backup job"
+msgstr "Escolha o job de backup"
+
+msgid "Select..."
+msgstr "Selecione..."
+
+msgid "Show what will be deleted"
+msgstr "Mostrar o que será excluído"
+
+msgid "Configuration"
+msgstr "Configuração"
+
+msgid "Job file:"
+msgstr "Arquivo do job:"
+
+#, php-format
+msgid "inherited from JobDefs %s (kept)."
+msgstr "herdado do JobDefs %s (mantido)."
+
+msgid "none"
+msgstr "nenhum"
+
+#, php-format
+msgid "Also delete %s %s (not used by any other job)"
+msgstr "Excluir também o %s %s (não é usado por nenhum outro job)"
+
+#, php-format
+msgid "kept, also used by %s."
+msgstr "mantido, também é usado por %s."
+
+msgid "kept (it is not in a file of its own)."
+msgstr "mantido (não está em um arquivo próprio)."
+
+msgid "Backups already made"
+msgstr "Backups já realizados"
+
+msgid "This job has no runs in the catalog."
+msgstr "Este job não tem execuções no catálogo."
+
+#, php-format
+msgid "%s run(s) in the catalog, %s in total."
+msgstr "%s execução(ões) no catálogo, %s no total."
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Size"
+msgstr "Tamanho"
+
+msgid "Shared with"
+msgstr "Compartilhado com"
+
+msgid "only this job"
+msgstr "só este job"
+
+msgid "What do you want to delete?"
+msgstr "O que você quer excluir?"
+
+msgid "Only the job"
+msgstr "Só o job"
+
+msgid "the job stops running. Backups already made stay available for restore until their retention expires."
+msgstr "o job deixa de ser executado. Os backups já realizados continuam disponíveis para restauração até a retenção expirar."
+
+msgid "The job and its data"
+msgstr "O job e os dados"
+
+msgid "also deletes the backups already made. This cannot be undone."
+msgstr "exclui também os backups já realizados. Não há como desfazer."
+
+#, php-format
+msgid "Not available: your user is not allowed to run %s (Command ACL of the profile)."
+msgstr "Indisponível: seu usuário não tem permissão para executar %s (Command ACL do perfil)."
+
+#, php-format
+msgid "Volumes used only by this job are deleted and their files removed from disk: %s (%s freed)."
+msgstr "Os volumes usados só por este job são excluídos e seus arquivos removidos do disco: %s (%s liberados)."
+
+#, php-format
+msgid "Volumes shared with other jobs are kept: %s. This job's runs are removed from the catalog (no restore possible), but the space is only freed when the volume is recycled."
+msgstr "Os volumes compartilhados com outros jobs são mantidos: %s. As execuções deste job saem do catálogo (não será possível restaurá-las), mas o espaço só é liberado quando o volume for reciclado."
+
+msgid "No volume holds data of this job; only catalog records are deleted."
+msgstr "Nenhum volume tem dados deste job; só os registros do catálogo são excluídos."
+
+#, php-format
+msgid "To confirm, type the job name (%s):"
+msgstr "Para confirmar, digite o nome do job (%s):"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Delete"
+msgstr "Excluir"
+
+msgid "removed from disk"
+msgstr "removido do disco"
+
+msgid "file not found on this server (kept as is)"
+msgstr "arquivo não encontrado neste servidor (nada foi alterado)"
+
+msgid "still in the catalog, file kept"
+msgstr "ainda está no catálogo, arquivo mantido"
+
+msgid "permission denied, file kept"
+msgstr "sem permissão, arquivo mantido"
+
+#, php-format
+msgid "Job %s and its data were deleted."
+msgstr "O job %s e os dados foram excluídos."
+
+#, php-format
+msgid "Job %s was deleted."
+msgstr "O job %s foi excluído."
+
+msgid "Summary"
+msgstr "Resumo"
+
+msgid "Configuration files removed:"
+msgstr "Arquivos de configuração removidos:"
+
+msgid "Volume files:"
+msgstr "Arquivos de volume:"
+
+msgid "Director commands:"
+msgstr "Comandos enviados ao Director:"
+
+msgid "Delete another backup"
+msgstr "Excluir outro backup"
+
+msgid "Own volumes for this backup"
+msgstr "Volumes próprios para este backup"
+
+msgid "Creates a pool used only by this job, with one volume (file) per run. This allows deleting the data of this backup later and freeing the disk space, without touching other backups."
+msgstr "Cria um pool usado só por este job, com um volume (arquivo) por execução. Assim é possível excluir depois os dados deste backup e liberar o espaço em disco, sem afetar outros backups."
+
+msgid "Keep each volume for"
+msgstr "Manter cada volume por"
+
+msgid "days (after that the volume is reused and its space freed)."
+msgstr "dias (depois disso o volume é reaproveitado e o espaço liberado)."
+
+msgid "Without JobDefs, select Storage and Messages."
+msgstr "Sem JobDefs, selecione Storage e Messages."
+
+msgid "Retention must be between 1 and 3650 days."
+msgstr "A retenção deve estar entre 1 e 3650 dias."
+
+#, php-format
+msgid "A pool named \"%s\" already exists. Choose another job name or a shared pool."
+msgstr "Já existe um pool chamado \"%s\". Escolha outro nome de job ou use um pool compartilhado."
+
+#, php-format
+msgid "The job name is too long for the own-volumes option (max. %s characters)."
+msgstr "O nome do job é longo demais para a opção de volumes próprios (máx. %s caracteres)."
+
+#, php-format
+msgid "Could not check pool %s in the catalog (bconsole failed)."
+msgstr "Não foi possível verificar o pool %s no catálogo (falha no bconsole)."
+
+msgid "used only by this job. It is deleted together with the data; with \"Only the job\" it is kept, because it still holds the backups."
+msgstr "usado só por este job. É excluído junto com os dados; com \"Só o job\" ele é mantido, porque ainda guarda os backups."
+
+msgid "Pool in the catalog:"
+msgstr "Pool no catálogo:"
+
+msgid "deleted"
+msgstr "excluído"
+
+msgid "kept, it still has volumes"
+msgstr "mantido, ainda tem volumes"
+
+msgid "kept, it is still configured"
+msgstr "mantido, ainda está configurado"
+
+msgid "could not be deleted"
+msgstr "não pôde ser excluído"
+
+msgid "could not be checked"
+msgstr "não pôde ser verificado"
+
+msgid "Pool"
+msgstr "Pool"
+
+msgid "Users"
+msgstr "Usuários"
+
+msgid "Level"
+msgstr "Nível"
+
+msgid "you"
+msgstr "você"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "own ACL"
+msgstr "ACL própria"
+
+msgid "Not managed here"
+msgstr "Não gerenciado aqui"
+
+msgid "Change level"
+msgstr "Alterar nível"
+
+msgid "Password"
+msgstr "Senha"
+
+#, php-format
+msgid "Delete user %s? They will no longer be able to log in."
+msgstr "Excluir o usuário %s? Ele não poderá mais entrar na webui."
+
+#, php-format
+msgid "New password for %s:"
+msgstr "Nova senha para %s:"
+
+msgid "Repeat"
+msgstr "Repita"
+
+msgid "Save password"
+msgstr "Salvar senha"
+
+msgid "Levels"
+msgstr "Níveis"
+
+msgid "View"
+msgstr "Visualização"
+
+msgid "View + create"
+msgstr "Visualização + criação"
+
+msgid "View + create + delete"
+msgstr "Visualização + criação + exclusão"
+
+msgid "Sees jobs, clients, schedules, volumes and logs. Cannot run, restore, create or delete anything."
+msgstr "Vê jobs, clientes, agendamentos, volumes e logs. Não executa, não restaura, não cria e não exclui nada."
+
+msgid "Also runs jobs, restores files and creates backups and clients with the wizard."
+msgstr "Também executa jobs, restaura arquivos e cria backups e clientes pelo assistente."
+
+msgid "Also deletes backups (job and data) and manages users."
+msgstr "Também exclui backups (job e dados) e gerencia usuários."
+
+msgid "Changes take effect immediately; a user who is logged in should log out and in again to see the menus that match the new level."
+msgstr "As alterações valem na hora; quem estiver logado deve sair e entrar de novo para ver os menus do novo nível."
+
+msgid "New user"
+msgstr "Novo usuário"
+
+msgid "8 to 128 characters, without quotes, spaces, ; @ or \\."
+msgstr "8 a 128 caracteres, sem aspas, espaços, ; @ ou \\."
+
+msgid "Repeat the password"
+msgstr "Repita a senha"
+
+msgid "Create user"
+msgstr "Criar usuário"
+
+msgid "The passwords do not match."
+msgstr "As senhas não conferem."
+
+#, php-format
+msgid "User %s created. They can log in to the webui now."
+msgstr "Usuário %s criado. Ele já pode entrar na webui."
+
+msgid "You cannot change the level of the user you are logged in with."
+msgstr "Você não pode alterar o nível do usuário com que está logado."
+
+#, php-format
+msgid "Level of user %s changed."
+msgstr "Nível do usuário %s alterado."
+
+#, php-format
+msgid "Password of user %s changed."
+msgstr "Senha do usuário %s alterada."
+
+msgid "You cannot delete the user you are logged in with."
+msgstr "Você não pode excluir o usuário com que está logado."
+
+#, php-format
+msgid "User %s deleted."
+msgstr "Usuário %s excluído."
+
+msgid "At least one user must keep the \"view + create + delete\" level."
+msgstr "Pelo menos um usuário precisa manter o nível \"visualização + criação + exclusão\"."
+
+#, php-format
+msgid "User \"%s\" not found."
+msgstr "Usuário \"%s\" não encontrado."
+
+#, php-format
+msgid "User \"%s\" has a custom configuration and cannot be changed here."
+msgstr "O usuário \"%s\" tem uma configuração personalizada e não pode ser alterado por aqui."
+
+#, php-format
+msgid "Permission denied writing %s"
+msgstr "Sem permissão para gravar %s"
+
+msgid "user name"
+msgstr "Nome do usuário"
+
+msgid "user"
+msgstr "usuário"
+
+msgid "level"
+msgstr "nível"
+
+msgid "Backup locations"
+msgstr "Locais de backup"
+
+msgid "Where to save (Storage)"
+msgstr "Onde salvar (Storage)"
+
+msgid "Manage backup locations"
+msgstr "Gerenciar locais de backup"
+
+msgid "Storage Daemon restarted."
+msgstr "Storage Daemon reiniciado."
+
+msgid "Where backups are saved"
+msgstr "Onde os backups são salvos"
+
+msgid "Location"
+msgstr "Local"
+
+msgid "Directory"
+msgstr "Diretório"
+
+msgid "File system"
+msgstr "Sistema de arquivos"
+
+msgid "Disk space"
+msgstr "Espaço em disco"
+
+msgid "Backups stored"
+msgstr "Backups armazenados"
+
+msgid "Used by"
+msgstr "Usado por"
+
+msgid "not a directory (tape or other device)"
+msgstr "não é um diretório (fita ou outro dispositivo)"
+
+msgid "does not exist"
+msgstr "não existe"
+
+msgid "bareos cannot write"
+msgstr "o bareos não consegue gravar"
+
+msgid "OK"
+msgstr "OK"
+
+#, php-format
+msgid "mounted on %s"
+msgstr "montado em %s"
+
+#, php-format
+msgid "%s free of %s"
+msgstr "%s livres de %s"
+
+#, php-format
+msgid "%s volume(s)"
+msgstr "%s volume(s)"
+
+msgid "nothing configured"
+msgstr "nada configurado"
+
+#, php-format
+msgid "Remove location %s? The Storage Daemon will be restarted. Files in the directory are kept."
+msgstr "Remover o local %s? O Storage Daemon será reiniciado. Os arquivos do diretório são mantidos."
+
+msgid "Remove location"
+msgstr "Remover local"
+
+msgid "custom"
+msgstr "personalizado"
+
+msgid "Only locations without volumes and not used by any job can be removed."
+msgstr "Só é possível remover locais sem volumes e que nenhum job use."
+
+msgid "in use"
+msgstr "em uso"
+
+msgid "Create the location? The Storage Daemon will be restarted (no backup may be running)."
+msgstr "Criar o local? O Storage Daemon será reiniciado (nenhum backup pode estar em execução)."
+
+msgid "New backup location"
+msgstr "Novo local de backup"
+
+msgid "e.g. nfs-finance"
+msgstr "ex.: nfs-financeiro"
+
+msgid "No spaces. It appears in the \"Where to save\" list of the wizard."
+msgstr "Sem espaços. Aparece na lista \"Onde salvar\" do assistente."
+
+msgid "Create the directory if it does not exist"
+msgstr "Criar o diretório se não existir"
+
+msgid "Create location"
+msgstr "Criar local"
+
+msgid "How it works"
+msgstr "Como funciona"
+
+msgid "Each location is a directory where the Storage Daemon writes the volumes (files) of the backups."
+msgstr "Cada local é um diretório onde o Storage Daemon grava os volumes (arquivos) dos backups."
+
+msgid "To use another NFS share or disk, mount it on the server first (for example in /etc/fstab), then create a location pointing to a directory inside it."
+msgstr "Para usar outro compartilhamento NFS ou disco, monte-o primeiro no servidor (por exemplo no /etc/fstab) e depois crie um local apontando para um diretório dentro dele."
+
+msgid "The directory must be writable by the user bareos. Inside an NFS share that already works, sub-directories can be created here."
+msgstr "O diretório precisa permitir gravação pelo usuário bareos. Dentro de um compartilhamento NFS que já funciona, os subdiretórios podem ser criados por aqui."
+
+msgid "Creating or removing a location restarts the Storage Daemon, so it is only allowed when no backup is running."
+msgstr "Criar ou remover um local reinicia o Storage Daemon, por isso só é permitido quando nenhum backup está em execução."
+
+msgid "Choose the location of each backup in the wizard, step \"Destination\"."
+msgstr "Escolha o local de cada backup no assistente, passo \"Destino\"."
+
+#, php-format
+msgid "Your user is not allowed to run: %s."
+msgstr "Seu usuário não tem permissão para executar: %s."
+
+#, php-format
+msgid "Jobs are still running or waiting (JobId %s). The Storage Daemon must be restarted to apply this change; try again when they finish."
+msgstr "Há jobs em execução ou aguardando (JobId %s). O Storage Daemon precisa ser reiniciado para aplicar esta mudança; tente de novo quando terminarem."
+
+#, php-format
+msgid "Location %s created in %s."
+msgstr "Local %s criado em %s."
+
+#, php-format
+msgid "Location %s removed. The files in %s were kept."
+msgstr "Local %s removido. Os arquivos em %s foram mantidos."
+
+msgid "The configuration was saved, but restarting the Storage Daemon failed. Restart it on the server: systemctl restart bareos-storage"
+msgstr "A configuração foi salva, mas o reinício do Storage Daemon falhou. Reinicie-o no servidor: systemctl restart bareos-storage"
+
+#, php-format
+msgid "Invalid directory: \"%s\". Use an absolute path with letters, digits, dot, hyphen, underscore and /."
+msgstr "Diretório inválido: \"%s\". Use um caminho absoluto com letras, números, ponto, hífen, sublinhado e /."
+
+#, php-format
+msgid "The directory %s is inside a system directory (%s) and cannot be used."
+msgstr "O diretório %s fica dentro de um diretório do sistema (%s) e não pode ser usado."
+
+#, php-format
+msgid "The location name must have at most %s characters."
+msgstr "O nome do local deve ter no máximo %s caracteres."
+
+#, php-format
+msgid "The directory %s is already used by another location."
+msgstr "O diretório %s já é usado por outro local."
+
+msgid "No existing Storage resource points to this Storage Daemon; create the first one manually."
+msgstr "Nenhum recurso Storage existente aponta para este Storage Daemon; crie o primeiro manualmente."
+
+#, php-format
+msgid "The directory %s does not exist."
+msgstr "O diretório %s não existe."
+
+#, php-format
+msgid "Could not create %s: user bareos has no permission on the parent directory. Create it as root: mkdir -p %s && chown bareos:bareos %s"
+msgstr "Não foi possível criar %s: o usuário bareos não tem permissão no diretório pai. Crie-o como root: mkdir -p %s && chown bareos:bareos %s"
+
+#, php-format
+msgid "User bareos cannot write to %s. Fix it as root: chown bareos:bareos %s"
+msgstr "O usuário bareos não consegue gravar em %s. Corrija como root: chown bareos:bareos %s"
+
+#, php-format
+msgid "Configuration rejected by %s -t (nothing was applied):\n%s"
+msgstr "Configuração rejeitada pelo %s -t (nada foi aplicado):\n%s"
+
+#, php-format
+msgid "Location \"%s\" not found."
+msgstr "Local \"%s\" não encontrado."
+
+#, php-format
+msgid "Location \"%s\" has a custom configuration and cannot be changed here."
+msgstr "O local \"%s\" tem uma configuração personalizada e não pode ser alterado por aqui."
+
+#, php-format
+msgid "Location \"%s\" is still used by: %s."
+msgstr "O local \"%s\" ainda é usado por: %s."
+
+#, php-format
+msgid "Location \"%s\" still has %s volume(s) in the catalog. Delete the backups stored there first."
+msgstr "O local \"%s\" ainda tem %s volume(s) no catálogo. Exclua antes os backups gravados nele."
+
+msgid "location name"
+msgstr "Nome do local"
+
+msgid "storage"
+msgstr "local"
+
+
+# ---- Database backups (1.5.0)
+
+msgid "Databases (MySQL/MariaDB or PostgreSQL)"
+msgstr "Bancos de dados (MySQL/MariaDB ou PostgreSQL)"
+
+msgid "Before each backup the client dumps the databases into a directory (one compressed file per database), and the backup copies that directory. Linux clients only; the File Daemon runs the dump as root, so it needs the database client tools (mysqldump/mariadb-dump or pg_dump) on that machine."
+msgstr "Antes de cada backup o cliente gera o dump dos bancos num diretório (um arquivo compactado por banco), e o backup copia esse diretório. Só para clientes Linux; o File Daemon roda o dump como root, então a máquina precisa das ferramentas do banco (mysqldump/mariadb-dump ou pg_dump)."
+
+msgid "Database server"
+msgstr "Servidor de banco"
+
+msgid "Dump directory on the client"
+msgstr "Diretório do dump no cliente"
+
+msgid "Empty: /var/backups/bareos-db/<job name>. Needs free space for the dumps."
+msgstr "Vazio: /var/backups/bareos-db/<nome do job>. Precisa de espaço livre para os dumps."
+
+msgid "Databases (one per line)"
+msgstr "Bancos (um por linha)"
+
+msgid "Empty: all databases of the server, except the system ones."
+msgstr "Vazio: todos os bancos do servidor, exceto os de sistema."
+
+msgid "Options file (optional)"
+msgstr "Arquivo de opções (opcional)"
+
+msgid "Empty: connects as root through the local socket (the default on Debian/Ubuntu). Otherwise a file on the client with a [client] section (user, password, host, port), readable only by root."
+msgstr "Vazio: conecta como root pelo socket local (o padrão no Debian/Ubuntu). Senão, um arquivo no cliente com a seção [client] (user, password, host, port), legível só pelo root."
+
+msgid "System user"
+msgstr "Usuário do sistema"
+
+msgid "The dump runs as this system user (peer authentication); roles and tablespaces go to globals.sql.gz."
+msgstr "O dump roda com este usuário do sistema (autenticação peer); roles e tablespaces vão para o globals.sql.gz."
+
+msgid "Remove the dump files from the client after the backup"
+msgstr "Apagar os arquivos de dump do cliente depois do backup"
+
+msgid "Each run dumps everything again, so Incremental and Full have the same size: \"Full every day\" is the simplest policy. To restore, restore the files and import them: zcat <db>.sql.gz | mysql (MySQL/MariaDB) or pg_restore -C -d postgres <db>.dump (PostgreSQL)."
+msgstr "Cada execução gera o dump de tudo de novo, então Incremental e Completo têm o mesmo tamanho: \"Completo todos os dias\" é a política mais simples. Para restaurar, restaure os arquivos e importe: zcat <banco>.sql.gz | mysql (MySQL/MariaDB) ou pg_restore -C -d postgres <banco>.dump (PostgreSQL)."
+
+msgid "The dump directory must be an absolute path without spaces."
+msgstr "O diretório do dump deve ser um caminho absoluto, sem espaços."
+
+msgid "Invalid database name. Use letters, digits, underscore, dot or hyphen."
+msgstr "Nome de banco inválido. Use letras, números, sublinhado, ponto ou hífen."
+
+#, php-format
+msgid "Invalid database name: \"%s\". Use letters, digits, underscore, dot or hyphen."
+msgstr "Nome de banco inválido: \"%s\". Use letras, números, sublinhado, ponto ou hífen."
+
+#, php-format
+msgid "At most %s databases per job."
+msgstr "No máximo %s bancos por job."
+
+#, php-format
+msgid "Invalid %s: \"%s\". Use an absolute path with letters, digits, dot, hyphen, underscore and /."
+msgstr "%s inválido: \"%s\". Use um caminho absoluto com letras, números, ponto, hífen, sublinhado e /."
+
+msgid "dump directory"
+msgstr "Diretório do dump"
+
+msgid "options file"
+msgstr "Arquivo de opções"
+
+#, php-format
+msgid "The dump directory cannot be a system directory itself (%s); use a subdirectory, e.g. %s."
+msgstr "O diretório do dump não pode ser o próprio diretório do sistema (%s); use um subdiretório, por exemplo %s."
+
+#, php-format
+msgid "The dump directory path is too long (max. %s characters)."
+msgstr "O caminho do diretório do dump é longo demais (máx. %s caracteres)."
+
+#, php-format
+msgid "Invalid system user: \"%s\"."
+msgstr "Usuário do sistema inválido: \"%s\"."
+
+#, php-format
+msgid "Generated command too long for the File Daemon (%s characters, limit %s)."
+msgstr "Comando gerado longo demais para o File Daemon (%s caracteres, limite %s)."

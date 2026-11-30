@@ -1,0 +1,18 @@
+#!/bin/sh
+# Restarts the Bareos Storage Daemon so that new/removed backup locations
+# (Device resources) take effect: bareos-sd has no "reload".
+# Called by the bareos-webui Wizard as:  sudo -n /usr/local/sbin/bareos-webui-restart-sd
+# Takes no arguments. The service name is set by install.sh.
+set -u
+SERVICE="@SD_SERVICE@"
+
+/usr/sbin/bareos-sd -t -c /etc/bareos >/dev/null 2>&1 || { echo "bareos-sd -t failed; not restarting."; exit 1; }
+systemctl restart "$SERVICE" || { echo "systemctl restart $SERVICE failed."; exit 1; }
+i=0
+while [ $i -lt 15 ]; do
+    systemctl is-active --quiet "$SERVICE" && { echo "$SERVICE restarted."; exit 0; }
+    sleep 1; i=$((i + 1))
+done
+echo "$SERVICE is not active after restart:"
+systemctl status "$SERVICE" --no-pager 2>&1 | tail -5
+exit 1
